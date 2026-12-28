@@ -1,5 +1,9 @@
 # ngspice-accel
 
+[![License: BSD-3-Clause](https://img.shields.io/badge/License-BSD--3--Clause-blue.svg)](LICENSE)
+[![Platform: macOS Apple Silicon](https://img.shields.io/badge/Platform-macOS%20Apple%20Silicon-black.svg)](#requirements)
+[![Solver: Apple Accelerate FP64](https://img.shields.io/badge/Solver-Apple%20Accelerate%20FP64-0A84FF.svg)](#why-apple-accelerate-instead-of-metal-gpu)
+
 **Native Apple Silicon (`Accelerate` FP64) Accelerator for Large Post-Layout RC-PEX in `ngspice-47`**
 
 Inspired by [`kentaroy47/ngspice-cuda`](https://github.com/kentaroy47/ngspice-cuda), **`ngspice-accel`** brings IEEE-754 **FP64** sparse direct LU acceleration, `.ac`/`.noise`/`.sp` complex solving, in-memory passive RCR condensation, and fast OpenMP frontend/device evaluation to **macOS on Apple Silicon** — with **zero CUDA, zero Metal GPU emulation, and zero external solver dependencies**.
@@ -15,6 +19,8 @@ Inspired by [`kentaroy47/ngspice-cuda`](https://github.com/kentaroy47/ngspice-cu
 ---
 
 ## Measured Benchmarks (Apple M5 Max, macOS 27.2.1)
+
+![ngspice-accel transient runtime comparison on Apple M5 Max](docs/benchmark_speedup.svg)
 
 Compared apples-to-apples against **Homebrew `/opt/homebrew/bin/ngspice`** (`ngspice-47`, KLU enabled, no OpenMP) on the exact same machine using `bench/bench_vs_local.py`:
 
@@ -101,11 +107,27 @@ OMP_NUM_THREADS=8 NGSPICE_CUDSS_PRESET=conservative ./install_macos/bin/ngspice 
 # Compare against stock KLU using the exact same binary
 OMP_NUM_THREADS=8 NGSPICE_ACCEL=0 ./install_macos/bin/ngspice -b your_pex_deck.cir
 
-# Reproduce the benchmark suite vs. local Homebrew ngspice
+# Reproduce the benchmark suite vs. local Homebrew ngspice (pure stdlib, no numpy needed)
 python3 ./bench/bench_vs_local.py
+
+# Reproduce ASAP7 7nm FinFET OSDI setup + xlarge run (macOS arm64 OpenVAF-Reloaded)
+bash bench/asap7_osdi/setup_asap7_osdi.sh
+python3 bench/asap7_osdi/gen_asap7_pex_bench.py --preset xlarge \
+  --asap7-dir bench/asap7_osdi/asap7_env --corner tt --out vs_local_out/asap7_xlarge.cir
+OMP_NUM_THREADS=8 OMP_WAIT_POLICY=PASSIVE ./install_macos/bin/ngspice -b vs_local_out/asap7_xlarge.cir
 ```
 
-### Zero-Parse Python API (`pyngspice_cuda.py`)
+> **Note on benchmark scripts:** `bench/run_bench.sh` and `bench/asap7_osdi/run_asap7_bench.sh` are preserved verbatim from upstream `ngspice-cuda` (using `NGSPICE_CUDSS=0/1` naming and requiring `numpy` for `GPU_ONLY=1` checks). On macOS, prefer the pure-stdlib runners `bench/bench_vs_local.py` and `bench/bench_asap7_bsim4v5_macos.py` (or pass `NGSPICE_CUDSS_PRESET` / `NGSPICE_ACCEL` directly as shown above).
+
+### Zero-Parse Python API (`pyngspice-accel` / `pyngspice_cuda`)
+
+Install the package metadata in editable mode (zero required Python dependencies; `numpy` is optional):
+
+```bash
+python3 -m pip install --no-build-isolation -e .
+```
+
+The distribution name is `pyngspice-accel` (see [pyproject.toml](pyproject.toml)); for drop-in compatibility with upstream `ngspice-cuda`, the importable module name remains `pyngspice_cuda`.
 
 ```python
 import pyngspice_cuda as pg
@@ -145,6 +167,16 @@ with pg.NgspiceCudaSession(preset="moderate", use_gpu=True, omp_threads=8) as si
 
 ---
 
+## Known Limitations
+
+- **Verified platform**: All published timings were measured on **Apple M5 Max (18-core / 64 GB)** running **macOS 27.2.1** against Homebrew `/opt/homebrew/bin/ngspice` (`ngspice-47`, single-threaded KLU, OpenMP disabled). Minimum API requirements are macOS 15.5+ (`SparseFactorizationLU`) and macOS 26.0+ (`SparseOrderMTMetis`), which are untested on older macOS releases or M1–M4 hardware.
+- **`Circuit total non-zeroes = 0`**: Apple `Accelerate` does not expose internal LU fill-in counts, so `ngspice` `rusage` reports `0` for `lu_nnz` when `NGSPICE_ACCEL=1`.
+- **Harmless `rusage` warning**: Running `rusage all` prints `if_getstat: Internal Error: can't get a name for analysis parameter 53` from `ngspice-47`; simulation results and timings are unaffected.
+- **Large comparison variance**: The `357.4×` speedup on ASAP7 `xlarge` reflects full real-run measurements (`5,455.50 s` vs `15.26 s`); part of the gap stems from stock KLU fill-in growing to `26.47M` during pivot refactors (vs `11.65M` reported by upstream cuDSS under a different ordering/pivoting scheme).
+- **Upstream scripts**: `bench/asap7_osdi/run_asap7_bench.sh` expects `numpy` for its `GPU_ONLY=1` check; use `bench/bench_asap7_bsim4v5_macos.py` if your default `python3` lacks `numpy`.
+
+---
+
 ## Repository Structure
 
 ```text
@@ -166,7 +198,13 @@ ngspice-accel/
 │   ├── verify_waveforms.py          # Uniform-grid waveform parity checker
 │   ├── rcr_reduce.py                # Standalone passive RCR reducer
 │   └── asap7_osdi/                  # ASAP7 7nm FinFET OSDI suite (macOS arm64 OpenVAF supported)
+├── docs/
+│   └── benchmark_speedup.svg        # Log-scale transient benchmark chart (Apple M5 Max)
+├── .github/ISSUE_TEMPLATE/
+│   └── bug_report.yml               # Structured bug report template
 ├── pyproject.toml
+├── CHANGELOG.md
+├── CONTRIBUTING.md
 ├── LICENSE                          # BSD 3-Clause
 └── README.md
 ```

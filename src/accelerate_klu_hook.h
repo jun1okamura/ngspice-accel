@@ -24,7 +24,7 @@
  *   NGSPICE_ACCEL_WOODBURY_KMAX            : max new rows per Multi-RHS expand (default: auto)
  *   NGSPICE_ACCEL_GMRES                    : 1=enable stale-LU Right-GMRES (default), 0=disable
  *   NGSPICE_ACCEL_GMRES_MAX                : max Krylov dim m (default: auto 2..4 from R_est)
- *   NGSPICE_ACCEL_GMRES_RTOL               : relative residual target (default: 1e-10)
+ *   NGSPICE_ACCEL_GMRES_RTOL               : relative residual target (default: 1e-8)
  *   NGSPICE_ACCEL_VERBOSE / ..._VERBOSE    : 1=print init/stats (default), 0=quiet
  *   NGSPICE_ACCEL_AC / NGSPICE_CUDSS_AC    : 1=Accelerate complex .ac/.noise/.sp (default), 0=KLU
  */

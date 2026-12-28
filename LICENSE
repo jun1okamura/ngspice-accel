@@ -1,11 +1,13 @@
 BSD 3-Clause License
 
 Copyright (c) 2026 ngspice-cuda contributors.
+Copyright (c) 2026 ngspice-accel contributors.
 All rights reserved.
 
-This repository distributes source patches, build scripts, CUDA helper kernels,
-and standalone synthetic benchmarks under the BSD 3-Clause License, consistent
-with upstream ngspice (https://ngspice.sourceforge.io/).
+This repository distributes source patches, build scripts, Apple Accelerate
+backend headers, ARM64 NEON SIMD8 shims, and standalone synthetic benchmarks
+under the BSD 3-Clause License, consistent with upstream ngspice
+(https://ngspice.sourceforge.io/).
 
 Redistribution and use in source and binary forms, with or without modification,
 are permitted provided that the following conditions are met:
@@ -30,10 +32,17 @@ CONSEQUENTIAL DAMAGES ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE.
 
 Third-Party Dependencies Notice (Not Redistributed):
 
-- Upstream ngspice source code is downloaded separately from SourceForge and is
-  governed by the ngspice BSD / LGPL licenses (including SuiteSparse KLU).
-- NVIDIA CUDA Toolkit and NVIDIA cuDSS are proprietary libraries owned by
-  NVIDIA Corporation and are NOT bundled or redistributed in this repository.
-  Users must obtain and install CUDA and cuDSS directly from NVIDIA (for
-  example via `pip install nvidia-cudss-cu13` or NVIDIA HPC SDK) under NVIDIA's
-  own EULA and terms of use.
+- Upstream ngspice-47 source code is downloaded separately from SourceForge and
+  is governed by the ngspice BSD / LGPL licenses (including SuiteSparse KLU).
+- Apple Accelerate.framework is a system framework provided by macOS and is NOT
+  bundled or redistributed in this repository.
+- Build dependencies (`bison`, `flex`, `libomp`, `suite-sparse`) are installed
+  separately via Homebrew under their respective licenses.
+- Optional ASAP7 benchmark downloads (`OpenVAF-Reloaded`, UC Berkeley
+  `BSIM-CMG 107.0` Verilog-A source, and `ASAP7 r1p7` predictive PDK model
+  cards) are fetched separately by `bench/asap7_osdi/setup_asap7_osdi.sh` under
+  their own upstream licenses (e.g., BSD-3-Clause for ASAP7 r1p7).
+- Portions of the pure-C patches, KLU hook interface, Python wrapper, and
+  synthetic benchmarks are derived from `kentaroy47/ngspice-cuda`
+  (BSD-3-Clause); NVIDIA CUDA and cuDSS are NOT used or required by this
+  repository.

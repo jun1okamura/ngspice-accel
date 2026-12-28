@@ -1,0 +1,51 @@
+name: Bug report
+description: Report a crash, accuracy mismatch, build error, or slowdown on macOS / Apple Silicon
+title: "[bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: Briefly describe what happened and what you expected.
+    validations:
+      required: true
+  - type: input
+    id: chip
+    attributes:
+      label: Apple Silicon chip & RAM
+      placeholder: "e.g., Apple M5 Max, 18-core, 64 GB"
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version
+      placeholder: "e.g., macOS 27.2.1 (sw_vers)"
+    validations:
+      required: true
+  - type: input
+    id: commit
+    attributes:
+      label: ngspice-accel version / commit
+      placeholder: "e.g., v0.1.0"
+    validations:
+      required: true
+  - type: textarea
+    id: env
+    attributes:
+      label: Build flags & environment variables
+      placeholder: "e.g., BUILD_SHARED=1, OMP_NUM_THREADS=8, NGSPICE_CUDSS_PRESET=moderate, NGSPICE_ACCEL_ORDER=mtmetis"
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal reproduction (command / .cir netlist)
+      description: Paste the smallest netlist or command that reproduces the issue (no proprietary PDKs).
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs / solver output
+      description: Include `[ngspice-Accelerate]` lines, error messages, and comparison with `NGSPICE_ACCEL=0` if available.
+      render: text

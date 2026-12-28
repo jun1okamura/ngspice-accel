@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 434" width="920" height="434" role="img" aria-label="ngspice-accel transient runtime comparison on Apple M5 Max">
+  <style>
+    .title { font: 700 18px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+    .sub   { font: 400 12px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #59636e; }
+    .label { font: 600 12.5px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+    .tick  { font: 400 11px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #59636e; }
+    .val   { font: 500 10.5px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #1f2328; }
+    .badge { font: 700 11px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #0550ae; }
+    .leg   { font: 500 11.5px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+  </style>
+  <rect width="920" height="434" rx="10" fill="#ffffff" stroke="#d1d9e0" stroke-width="1"/>
+  <text x="28" y="34" class="title">Transient Runtime Comparison — Apple M5 Max (macOS 27.2.1, log scale)</text>
+  <text x="28" y="53" class="sub">Lower is better. All bars are full measured runs vs. Homebrew ngspice-47 (single-threaded KLU, no OpenMP). Zero CUDA.</text>
+  <rect x="28" y="65" width="12" height="12" rx="2" fill="#8c959f"/>
+  <text x="46" y="75" class="leg">Homebrew ngspice-47 (KLU)</text>
+  <rect x="242" y="65" width="12" height="12" rx="2" fill="#0969da"/>
+  <text x="260" y="75" class="leg">ngspice-accel (conservative)</text>
+  <rect x="470" y="65" width="12" height="12" rx="2" fill="#1a7f37"/>
+  <text x="488" y="75" class="leg">ngspice-accel (moderate)</text>
+  <text x="892" y="96" text-anchor="end" class="tick">Speedup (cons / mod)</text>
+  <line x1="232.0" y1="100" x2="232.0" y2="394" stroke="#eaeef2" stroke-width="1"/>
+  <text x="232.0" y="410" text-anchor="middle" class="tick">1 s</text>
+  <line x1="349.0" y1="100" x2="349.0" y2="394" stroke="#eaeef2" stroke-width="1"/>
+  <text x="349.0" y="410" text-anchor="middle" class="tick">10 s</text>
+  <line x1="466.0" y1="100" x2="466.0" y2="394" stroke="#eaeef2" stroke-width="1"/>
+  <text x="466.0" y="410" text-anchor="middle" class="tick">100 s</text>
+  <line x1="583.0" y1="100" x2="583.0" y2="394" stroke="#eaeef2" stroke-width="1"/>
+  <text x="583.0" y="410" text-anchor="middle" class="tick">1,000 s</text>
+  <line x1="700.0" y1="100" x2="700.0" y2="394" stroke="#eaeef2" stroke-width="1"/>
+  <text x="700.0" y="410" text-anchor="middle" class="tick">10,000 s</text>
+  <text x="220" y="132" text-anchor="end" class="label">medium .tran (N=14.1k)</text>
+  <rect x="232" y="110" width="207.4" height="10" rx="2" fill="#8c959f"/>
+  <text x="445.4" y="119" class="val">59.21 s</text>
+  <rect x="232" y="123" width="68.4" height="10" rx="2" fill="#0969da"/>
+  <text x="306.4" y="132" class="val">3.84 s</text>
+  <rect x="232" y="136" width="66.1" height="10" rx="2" fill="#1a7f37"/>
+  <text x="304.1" y="145" class="val">3.67 s</text>
+  <rect x="762" y="117" width="130" height="22" rx="11" fill="#ddf4ff" stroke="#54aeff" stroke-width="0.6"/>
+  <text x="827" y="132" text-anchor="middle" class="badge">15.4× / 16.1×</text>
+  <rect x="18" y="152" width="884" height="48" rx="4" fill="#f6f8fa" opacity="0.65"/>
+  <text x="220" y="180" text-anchor="end" class="label">large .tran (N=35.6k)</text>
+  <rect x="232" y="158" width="318.2" height="10" rx="2" fill="#8c959f"/>
+  <text x="556.2" y="167" class="val">524.2 s</text>
+  <rect x="232" y="171" width="113.6" height="10" rx="2" fill="#0969da"/>
+  <text x="351.6" y="180" class="val">9.35 s</text>
+  <rect x="232" y="184" width="110.8" height="10" rx="2" fill="#1a7f37"/>
+  <text x="348.8" y="193" class="val">8.86 s</text>
+  <rect x="762" y="165" width="130" height="22" rx="11" fill="#ddf4ff" stroke="#54aeff" stroke-width="0.6"/>
+  <text x="827" y="180" text-anchor="middle" class="badge">56.1× / 59.2×</text>
+  <text x="220" y="228" text-anchor="end" class="label">ASAP7 small (N=6.7k)</text>
+  <rect x="232" y="206" width="173.6" height="10" rx="2" fill="#8c959f"/>
+  <text x="411.6" y="215" class="val">30.49 s</text>
+  <rect x="232" y="219" width="31.0" height="10" rx="2" fill="#0969da"/>
+  <text x="269.0" y="228" class="val">1.84 s</text>
+  <rect x="232" y="232" width="16.0" height="10" rx="2" fill="#1a7f37"/>
+  <text x="254.0" y="241" class="val">1.37 s</text>
+  <rect x="762" y="213" width="130" height="22" rx="11" fill="#ddf4ff" stroke="#54aeff" stroke-width="0.6"/>
+  <text x="827" y="228" text-anchor="middle" class="badge">16.5× / 22.3×</text>
+  <rect x="18" y="248" width="884" height="48" rx="4" fill="#f6f8fa" opacity="0.65"/>
+  <text x="220" y="276" text-anchor="end" class="label">ASAP7 medium (N=14.2k)</text>
+  <rect x="232" y="254" width="237.7" height="10" rx="2" fill="#8c959f"/>
+  <text x="475.7" y="263" class="val">107.5 s</text>
+  <rect x="232" y="267" width="58.6" height="10" rx="2" fill="#0969da"/>
+  <text x="296.6" y="276" class="val">3.17 s</text>
+  <rect x="232" y="280" width="43.8" height="10" rx="2" fill="#1a7f37"/>
+  <text x="281.8" y="289" class="val">2.37 s</text>
+  <rect x="762" y="261" width="130" height="22" rx="11" fill="#ddf4ff" stroke="#54aeff" stroke-width="0.6"/>
+  <text x="827" y="276" text-anchor="middle" class="badge">33.9× / 45.3×</text>
+  <text x="220" y="324" text-anchor="end" class="label">ASAP7 large (N=35.9k)</text>
+  <rect x="232" y="302" width="392.0" height="10" rx="2" fill="#8c959f"/>
+  <text x="630.0" y="311" class="val">2,242 s</text>
+  <rect x="232" y="315" width="114.6" height="10" rx="2" fill="#0969da"/>
+  <text x="352.6" y="324" class="val">9.53 s</text>
+  <rect x="232" y="328" width="104.4" height="10" rx="2" fill="#1a7f37"/>
+  <text x="342.4" y="337" class="val">7.80 s</text>
+  <rect x="762" y="309" width="130" height="22" rx="11" fill="#ddf4ff" stroke="#54aeff" stroke-width="0.6"/>
+  <text x="827" y="324" text-anchor="middle" class="badge">235.2× / 287.4×</text>
+  <rect x="18" y="344" width="884" height="48" rx="4" fill="#f6f8fa" opacity="0.65"/>
+  <text x="220" y="372" text-anchor="end" class="label">ASAP7 xlarge (N=60.4k)</text>
+  <rect x="232" y="350" width="437.2" height="10" rx="2" fill="#8c959f"/>
+  <text x="675.2" y="359" class="val">5,456 s</text>
+  <rect x="232" y="363" width="149.0" height="10" rx="2" fill="#0969da"/>
+  <text x="387.0" y="372" class="val">18.78 s</text>
+  <rect x="232" y="376" width="138.5" height="10" rx="2" fill="#1a7f37"/>
+  <text x="376.5" y="385" class="val">15.26 s</text>
+  <rect x="762" y="357" width="130" height="22" rx="11" fill="#ddf4ff" stroke="#54aeff" stroke-width="0.6"/>
+  <text x="827" y="372" text-anchor="middle" class="badge">290.5× / 357.4×</text>
+  <text x="28" y="420" class="tick">Source: ngspice-accel v0.1.0 (Apple M5 Max, 18-core / 64 GB). ASAP7 xlarge KLU fill-in: 26.47M (90.9 min) vs. Accelerate 15.26 s (mod).</text>
+</svg>
