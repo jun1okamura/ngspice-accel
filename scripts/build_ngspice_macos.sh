@@ -184,6 +184,22 @@ for la in glob.glob(os.path.join(root, "src", "**", "*.la"), recursive=True):
 PY
 }
 
+compile_b4v5_neon() {
+  local cfg_inc_dir="$1"
+  local out_obj="$2"
+  if [ "$ENABLE_OMP" = "--enable-openmp" ] && [ -f "$REPO_ROOT/src/b4v5_simd8.cpp" ]; then
+    echo "Compiling ARM64 NEON BSIM4v5 8-lane SoA engine ($(basename "$out_obj"))..."
+    clang++ -O3 -std=c++14 -mcpu=native -fPIC \
+      -DHAVE_CONFIG_H -DUSE_OMP -DNGSPICE_CUDSS \
+      -Xpreprocessor -fopenmp -I"$LIBOMP_PREFIX/include" \
+      -I"$REPO_ROOT/src" \
+      -I"$cfg_inc_dir" \
+      -I"$BUILD_ROOT/ngspice-${NGSPICE_VER}/src/include" \
+      -I"$BUILD_ROOT/ngspice-${NGSPICE_VER}/src/spicelib/devices/bsim4v5" \
+      -c "$REPO_ROOT/src/b4v5_simd8.cpp" -o "$out_obj"
+  fi
+}
+
 if [ "$BUILD_CLI" != "0" ]; then
   echo "=== Configuring & building CLI ($PREFIX/bin/ngspice) ==="
   mkdir -p "$BUILD_ROOT/build_cli"
@@ -197,6 +213,10 @@ if [ "$BUILD_CLI" != "0" ]; then
     LDFLAGS="$COMMON_LDFLAGS" \
     LIBS="$COMMON_LIBS"
   strip_libtool_fopenmp "$BUILD_ROOT/build_cli"
+  compile_b4v5_neon "$BUILD_ROOT/build_cli/src/include" "$BUILD_ROOT/b4v5_simd8_cli.o"
+  if [ -f "$BUILD_ROOT/b4v5_simd8_cli.o" ]; then
+    printf '\nngspice_LDADD += %s\n' "$BUILD_ROOT/b4v5_simd8_cli.o" >> "$BUILD_ROOT/build_cli/src/Makefile"
+  fi
   make -j"$JOBS" CFLAGS="-O3 -mcpu=native -std=gnu11" OPENMP_CFLAGS=""
   strip_libtool_fopenmp "$BUILD_ROOT/build_cli"
   make -C src CFLAGS="-O3 -mcpu=native -std=gnu11" CPPFLAGS="-DNGSPICE_CUDSS" OPENMP_CFLAGS="" ngspice
@@ -217,6 +237,10 @@ if [ "$BUILD_SHARED" != "0" ]; then
     LDFLAGS="$COMMON_LDFLAGS" \
     LIBS="$COMMON_LIBS"
   strip_libtool_fopenmp "$BUILD_ROOT/build_shared"
+  compile_b4v5_neon "$BUILD_ROOT/build_shared/src/include" "$BUILD_ROOT/b4v5_simd8_shared.o"
+  if [ -f "$BUILD_ROOT/b4v5_simd8_shared.o" ]; then
+    printf '\nlibngspice_la_LDFLAGS += -Wl,%s\n' "$BUILD_ROOT/b4v5_simd8_shared.o" >> "$BUILD_ROOT/build_shared/src/Makefile"
+  fi
   make -j"$JOBS" CFLAGS="-O3 -mcpu=native -std=gnu11 -fPIC" OPENMP_CFLAGS=""
   strip_libtool_fopenmp "$BUILD_ROOT/build_shared"
   make -C src CFLAGS="-O3 -mcpu=native -std=gnu11 -fPIC" CPPFLAGS="-DNGSPICE_CUDSS" OPENMP_CFLAGS="" libngspice.la

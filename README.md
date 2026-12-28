@@ -35,6 +35,25 @@ Additional exact complex parity checks (`conservative`, RCR OFF, vs. same-binary
 - **4-port `.sp`** (`N=6.0k`, `F=100`, `nrhs=4`): `max_rel = 8.548e-9`
 - **2-port Active LNA `.sp+NOISE`** (`N=6.0k`, `F=80`, `nrhs=2`, adjoint `A^T`): `max_rel = 7.488e-9`
 
+### ASAP7 7nm FinFET (`BSIM-CMG 107.0` OSDI) RC+CC PEX (Apple M5 Max)
+
+Using native macOS arm64 `OpenVAF-Reloaded v24.0.3mob` (`bsimcmg107.osdi`, compiled in `1.11 s`) via `bench/asap7_osdi/setup_asap7_osdi.sh` and `bench/bench_asap7_bsim4v5_macos.py`:
+
+| Preset | `N` / `lu_nnz` | Homebrew `ngspice` (KLU) | **`ngspice-accel` (`cons`)** | **`ngspice-accel` (`mod`)** | StrongARM |
+|---|---:|---:|---:|---:|---|
+| **`schematic`** | `209` / `1.3k` | `0.08 s` | **`0.07 s`** (`1.2×`, `RMS 4.1 µV`) | **`0.05 s`** (`1.7×`) | `PASS` |
+| **`small`** | `6,691` / `0.96M` | `30.49 s` | **`1.84 s`** (**`16.5×`**, `RMS 18.9 µV`) | **`1.37 s`** (**`22.3×`**) | `PASS` |
+| **`medium`** | `14,179` / `2.45M` | `107.45 s` | **`3.17 s`** (**`33.9×`**, `RMS 3.5 µV`) | **`2.37 s`** (**`45.3×`**) | `PASS` |
+| **`large`** | `35,867` | *(>10 min est.)* | **`9.53 s`** *(wall `9.97 s`)* | **`7.80 s`** *(wall `8.35 s`)* | `PASS` |
+
+### ARM64 NEON `BSIM4v5` 8-Lane SoA Engine (`src/b4v5_neon_shim.h`)
+
+- Exact IEEE-754 ARM64 NEON (`float64x2_t × 4 = 8 lanes`) implementation of all 24 AVX-512F intrinsics used by `src/b4v5_simd8.cpp`, keeping the BSIM4.5 physics verbatim.
+- Verified with `NGSPICE_BSIM4_SIMD8_VERIFY=1` across **2,048 / 2,048 MOSFETs**: `mismatches = 0`, `max_abs = 3.053e-16`.
+- **2,048-MOS SKY130-style `BSIM4v5` RC+CC PEX**: Homebrew KLU `37.12 s` → **`ngspice-accel` `2.19 s` (`16.9×` wall, `RMS = 4.68 µV` vs. Homebrew, `1.32 nV` vs. scalar)**.
+- **8,192-MOS `BSIM4v5` (`rbodymod=1`, load-bound)**: `NEON8` load **`1.27×` (1T) / `1.20×` (8T)** faster than scalar OMP (`0.40 → 0.32 s`), and **`2.10×` tran / `3.0×` load** vs. Homebrew KLU (`0.93 → 0.31 s`).
+- *(No proprietary foundry/real-chip PEX netlists are bundled; `bench/bench_asap7_bsim4v5_macos.py` provides the reproducible SKY130-style `BSIM4v5` RC+CC PEX benchmark.)*
+
 ---
 
 ## Requirements
@@ -104,7 +123,7 @@ with pg.NgspiceCudaSession(preset="moderate", use_gpu=True, omp_threads=8) as si
 
 ## Engineering Notes
 
-- **Zero CUDA code**: All CUDA kernels (`*.cu`), `cuDSS` code, and x86 AVX-512 files from `ngspice-cuda` are intentionally excluded. `src/accelerate_klu_hook.h` implements the hook interface cleanly on top of Apple's `Accelerate.framework` (`otool -L` links only `Accelerate`, `libomp`, `libc++`, and `libSystem`).
+- **Zero CUDA code**: All CUDA kernels (`*.cu`) and `cuDSS` code from `ngspice-cuda` are intentionally excluded. `src/accelerate_klu_hook.h` implements the hook interface cleanly on top of Apple's `Accelerate.framework` (`otool -L` links only `Accelerate`, `libomp`, `libc++`, and `libSystem`), and `src/b4v5_simd8.cpp` runs natively on Apple Silicon via `src/b4v5_neon_shim.h`.
 - **Apple Accelerate `SparseGetTranspose()` workaround**: On macOS 27.2.1, calling `SparseSolve(SparseGetTranspose(fac_complex), DenseMatrix_Complex_Double, ...)` with `nrhs > 1` corrupts adjoint solves (breaking `.sp+NOISE` `NF`). `accelerate_klu_hook.h` works around this with a column-by-column `DenseVector_Complex_Double` loop, restoring exact machine-precision agreement with KLU (`max_rel = 7.49e-9`).
 - **Why `jfloor = 0.0` by default**: KCL-residual-gated Chord-Woodbury is implemented (opt-in via `NGSPICE_ACCEL_CHORD_JFLOOR=1e-6`), but under `ngspice`'s stock NR loop, exact `jfloor = 0.0` + `L2-K` delivered strictly fewer iterations and faster wall time on both `medium` and `large`.
 
@@ -114,7 +133,10 @@ with pg.NgspiceCudaSession(preset="moderate", use_gpu=True, omp_threads=8) as si
 
 ```text
 ngspice-accel/
-├── src/accelerate_klu_hook.h        # Apple Accelerate FP64 real + Complex_Double + L2-W + L2-K backend
+├── src/
+│   ├── accelerate_klu_hook.h        # Apple Accelerate FP64 real + Complex_Double + L2-W + L2-K backend
+│   ├── b4v5_neon_shim.h             # Exact ARM64 NEON (float64x2_t x 4) shim for BSIM4v5 SIMD8
+│   └── b4v5_simd8.cpp               # 8-lane SoA BSIM4v5 engine (ARM64 NEON + AVX-512F)
 ├── scripts/build_ngspice_macos.sh   # macOS ARM64 CLI & libngspice.dylib builder
 ├── patches/
 │   ├── ngspice-47-cuda-cudss.patch  # Upstream ngspice-47 patch (pure-C opts + KLU hooks reused)
@@ -122,11 +144,12 @@ ngspice-accel/
 ├── python/pyngspice_cuda.py         # Zero-parse in-process Python API (auto-detects libngspice.dylib)
 ├── bench/
 │   ├── bench_vs_local.py            # Pure-stdlib comparison vs. local Homebrew ngspice
+│   ├── bench_asap7_bsim4v5_macos.py # ARM64 NEON BSIM4v5 + ASAP7 7nm OSDI benchmark suite
 │   ├── gen_pex_bench.py             # PDK-free CMOS + 3D RC-PEX deck generator
 │   ├── run_bench.sh                 # Benchmark runner
 │   ├── verify_waveforms.py          # Uniform-grid waveform parity checker
 │   ├── rcr_reduce.py                # Standalone passive RCR reducer
-│   └── asap7_osdi/                  # ASAP7 7nm FinFET OSDI benchmark suite
+│   └── asap7_osdi/                  # ASAP7 7nm FinFET OSDI suite (macOS arm64 OpenVAF supported)
 ├── pyproject.toml
 ├── LICENSE                          # BSD 3-Clause
 └── README.md

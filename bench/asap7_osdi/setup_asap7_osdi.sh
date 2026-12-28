@@ -11,9 +11,10 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DEST_DIR="${1:-$SCRIPT_DIR/asap7_env}"
 
-OPENVAF_VERSION="v24.0.2mob"
+OPENVAF_VERSION="v24.0.3mob"
 OPENVAF_URL_BASE="https://github.com/OpenVAF/OpenVAF-Reloaded/releases/download/${OPENVAF_VERSION}"
-OPENVAF_SHA256_LINUX_X86_64="b12b7b1726d103e18c2588c3a1f91f8475cf03df8a3bde14d919797d221e3110"
+OPENVAF_SHA256_LINUX_X86_64="4567e391cbfb5b133a88106f412cb8c296074ed3d68e9a2e29469e064a91ac8f"
+OPENVAF_SHA256_MACOS_ARM64="65e18ebf433ee5e0d303b166a3bcc2eb80219d784617491db5a0d951bbe18b39"
 
 BSIMCMG_URL_BASE="https://raw.githubusercontent.com/CedarEDA/CMC.jl/548cc7aec3fabcc6765b38eaa8ecef1b2630607a/cmc_models/bsimcmg107"
 ASAP7_COMMIT="58d72c9d291e186a77468586ab0c43d8a21eda6a"
@@ -21,18 +22,26 @@ ASAP7_RAW_BASE="https://raw.githubusercontent.com/The-OpenROAD-Project/asap7_pdk
 
 mkdir -p "$DEST_DIR/openvaf" "$DEST_DIR/bsimcmg107/src" "$DEST_DIR/bsimcmg107/osdi-src" "$DEST_DIR/models"
 
+sha256_file() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$1" | awk '{print $1}'
+  else
+    shasum -a 256 "$1" | awk '{print $1}'
+  fi
+}
+
 fetch_verified() {
   local url="$1" expected="$2" dst="$3"
   if [ -f "$dst" ]; then
     local got
-    got="$(sha256sum "$dst" | awk '{print $1}')"
+    got="$(sha256_file "$dst")"
     if [ "$got" = "$expected" ]; then
       return 0
     fi
   fi
   curl -fsSL "$url" -o "$dst"
   local got
-  got="$(sha256sum "$dst" | awk '{print $1}')"
+  got="$(sha256_file "$dst")"
   if [ -n "$expected" ] && [ "$got" != "$expected" ]; then
     echo "ERROR: SHA-256 mismatch for $dst (got $got, expected $expected)" >&2
     rm -f "$dst"
@@ -40,16 +49,23 @@ fetch_verified() {
   fi
 }
 
-echo "=== [1/3] Fetching OpenVAF-Reloaded (${OPENVAF_VERSION}, Linux x86_64) ==="
+echo "=== [1/3] Fetching OpenVAF-Reloaded (${OPENVAF_VERSION}) ==="
 OPENVAF_BIN="$DEST_DIR/openvaf/bin/openvaf-r"
 if [ ! -x "$OPENVAF_BIN" ]; then
-  if [ "$(uname -s)" != "Linux" ] || [ "$(uname -m)" != "x86_64" ]; then
-    echo "ERROR: Prebuilt OpenVAF fetch supports Linux x86_64. Please install openvaf-r manually and set OPENVAF_BIN." >&2
+  OS_NAME="$(uname -s)"
+  ARCH_NAME="$(uname -m)"
+  if [ "$OS_NAME" = "Darwin" ] && [ "$ARCH_NAME" = "arm64" ]; then
+    TGZ="$DEST_DIR/openvaf-r-${OPENVAF_VERSION}-macos-aarch64.tar.gz"
+    fetch_verified "${OPENVAF_URL_BASE}/openvaf-r-${OPENVAF_VERSION}-macos-aarch64.tar.gz" "$OPENVAF_SHA256_MACOS_ARM64" "$TGZ"
+    tar -xzf "$TGZ" -C "$DEST_DIR/openvaf" --strip-components=1
+  elif [ "$OS_NAME" = "Linux" ] && [ "$ARCH_NAME" = "x86_64" ]; then
+    TGZ="$DEST_DIR/openvaf-r-${OPENVAF_VERSION}-linux-x86_64.tar.gz"
+    fetch_verified "${OPENVAF_URL_BASE}/openvaf-r-${OPENVAF_VERSION}-linux-x86_64.tar.gz" "$OPENVAF_SHA256_LINUX_X86_64" "$TGZ"
+    tar -xzf "$TGZ" -C "$DEST_DIR/openvaf" --strip-components=1
+  else
+    echo "ERROR: Unsupported platform (${OS_NAME}/${ARCH_NAME}) for prebuilt OpenVAF." >&2
     exit 1
   fi
-  TGZ="$DEST_DIR/openvaf-r-${OPENVAF_VERSION}-linux-x86_64.tar.gz"
-  fetch_verified "${OPENVAF_URL_BASE}/openvaf-r-${OPENVAF_VERSION}-linux-x86_64.tar.gz" "$OPENVAF_SHA256_LINUX_X86_64" "$TGZ"
-  tar -xzf "$TGZ" -C "$DEST_DIR/openvaf" --strip-components=1
 fi
 "$OPENVAF_BIN" --version
 

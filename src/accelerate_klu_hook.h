@@ -1511,12 +1511,5 @@ static int cudss_klu_t1_mos_gather_flags_impl(KLUmatrix *km, int *has_b4v5, int 
 static void cudss_klu_t1_preassemble_linear_impl(KLUmatrix *km, double ag0)
 { (void) km; (void) ag0; }
 
-/* Fallback stubs for x86 AVX-512 BSIM4v5 SIMD8 symbols */
-int BSIM4v5_simd8_load_omp_only(void *inModel, void *ckt)
-{ (void) inModel; (void) ckt; return -1; }
-int BSIM4v5_simd8_load_and_gather(void *inModel, void *ckt,
-                                  void (*post_omp_fn)(void *), void *post_omp_ctx)
-{ (void) inModel; (void) ckt; (void) post_omp_fn; (void) post_omp_ctx; return -1; }
-
 #endif /* NGSPICE_CUDSS */
 #endif /* NGSPICE_ACCELERATE_KLU_HOOK_H */

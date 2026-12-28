@@ -3,6 +3,9 @@ build/
 build_macos/
 install/
 install_macos/
+bench/asap7_osdi/asap7_env/
+asap7_bench_out/
+*.osdi
 *.dylib
 *.so
 *.a
