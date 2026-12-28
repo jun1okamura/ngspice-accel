@@ -45,9 +45,9 @@ Using native macOS arm64 `OpenVAF-Reloaded v24.0.3mob` (`bsimcmg107.osdi`, compi
 | **`small`** | `6,691` / `0.96M` | `30.49 s` | **`1.84 s`** (**`16.5×`**, `RMS 18.9 µV`) | **`1.37 s`** (**`22.3×`**) | `PASS` |
 | **`medium`** | `14,179` / `2.45M` | `107.45 s` | **`3.17 s`** (**`33.9×`**, `RMS 3.5 µV`) | **`2.37 s`** (**`45.3×`**) | `PASS` |
 | **`large`** | `35,867` / `14.37M` | **`2,241.79 s`** *(wall `2,242.31 s`)* | **`9.53 s`** (**`235.2×`**, `RMS 3.68 µV`) | **`7.80 s`** (**`287.4×`**, `RMS 1.26 mV`) | `PASS` |
-| **`xlarge`** | `60,435` / `11.65M`* | *(>3 h est.)* | **`18.78 s`** *(wall `19.34 s`, `L2-K` 58.5%)* | **`15.26 s`** *(wall `16.34 s`, `L2-K` 69.0%)* | `PASS` |
+| **`xlarge`** | `60,435` / `26.47M`* | **`5,455.50 s`** *(wall `5,456.29 s`)* | **`18.78 s`** (**`290.5×`**, `RMS 5.19 µV`) | **`15.26 s`** (**`357.4×`**, `RMS 0.87 mV`) | `PASS` |
 
-*\*`xlarge` `lu_nnz = 11.65M` is from upstream `bench/asap7_osdi/README.md` (Accelerate reports `Circuit total non-zeroes = 0`); `N=60,435` (`60,145` after `moderate` RCR, `289` nodes eliminated), `nnz=451k`, `LU-Unpivoted` + `MT-METIS`, `latches=0`, `singular=0`, peak RSS `558 MB` (`cons`) / `565 MB` (`mod`), StrongARM `0.7000/0.0000 V` (`cons-mod dp RMS = 0.87 mV`). For reference, upstream `ngspice-cuda` on RTX PRO 6000 reports `conservative 8.44 s` / `moderate 4.35 s` (`M5 Max` is `2.23×` / `3.51×` of discrete Blackwell GPU tran time with zero CUDA).*
+*\*`xlarge` `lu_nnz = 26.47M` is the measured Homebrew KLU fill-in (`fill-in = 26.02M`, `fac = 5,420.04 s` / `99.4%` of tran; `942` iters, `178` acc / `65` rej — exact same trajectory as `conservative`, `RSS = 916 MB`; upstream cuDSS reports `lu_nnz = 11.65M` due to different ordering/pivoting). `ngspice-accel`: `N=60,435` (`60,145` after `moderate` RCR, `289` nodes eliminated), `nnz=451k`, `LU-Unpivoted` + `MT-METIS`, `L2-K` `58.5%` (`cons`) / `69.0%` (`mod`), `latches=0`, `singular=0`, peak RSS `558 MB` (`cons`) / `565 MB` (`mod`), StrongARM `0.7000/0.0000 V`. For reference, upstream `ngspice-cuda` on RTX PRO 6000 reports `conservative 8.44 s` / `moderate 4.35 s` (`M5 Max` is `2.23×` / `3.51×` of discrete Blackwell GPU tran time with zero CUDA).*
 
 ASAP7 TT / FF / SS corner sweep (`ngspice-accel`, `latches=0`, `singular=0` on all 12 runs):
 
@@ -183,4 +183,4 @@ ngspice-accel/
 
 ## 日本語概要
 
-`ngspice-accel` は、[`kentaroy47/ngspice-cuda`](https://github.com/kentaroy47/ngspice-cuda) に着想を得た **macOS / Apple Silicon 専用** の `ngspice-47` 高速化パッケージです。**CUDA / Metal GPU エミュレーションを一切使わず**、macOS 標準の **Apple `Accelerate`（IEEE-754 FP64 `SparseFactorizationLU` + `MT-METIS`）** と純 C 最適化（RCR 縮約・OpenMP・Arena `CKTsetup`・`L2-W`/`L2-K`）を組み合わせています。Apple M5 Max 実測で Homebrew `ngspice-47`（KLU）比 **`.tran` 最大 `59.2×`（`large` `56.1〜59.2×`・ASAP7 `large` `235.2〜287.4×`・`medium` `15.4〜16.1×`）・`.dc` `12.6×`・`.ac` `19.3×`・3D 4-port `.sp` `6.87×`（誤差 `0.00`）** を達成しています。
+`ngspice-accel` は、[`kentaroy47/ngspice-cuda`](https://github.com/kentaroy47/ngspice-cuda) に着想を得た **macOS / Apple Silicon 専用** の `ngspice-47` 高速化パッケージです。**CUDA / Metal GPU エミュレーションを一切使わず**、macOS 標準の **Apple `Accelerate`（IEEE-754 FP64 `SparseFactorizationLU` + `MT-METIS`）** と純 C 最適化（RCR 縮約・OpenMP・Arena `CKTsetup`・`L2-W`/`L2-K`）を組み合わせています。Apple M5 Max 実測で Homebrew `ngspice-47`（KLU）比 **`.tran` 最大 `357.4×`（ASAP7 `xlarge` `290.5〜357.4×`・ASAP7 `large` `235.2〜287.4×`・`large` `56.1〜59.2×`・`medium` `15.4〜16.1×`）・`.dc` `12.6×`・`.ac` `19.3×`・3D 4-port `.sp` `6.87×`（誤差 `0.00`）** を達成しています。
