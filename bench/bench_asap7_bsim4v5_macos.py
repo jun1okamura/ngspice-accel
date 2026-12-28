@@ -99,7 +99,7 @@ def gen_bsim4v5_pex(n_chains=64, stages=16, mesh_x=64, mesh_y=54, rails=4, out_p
         "set noaskquit",
         "tran 0.05n 1.2n",
         "wrdata b4v5_out.dat v(clk_src) v(c0_n0) v(c0_n15)",
-        "rusage time space",
+        "rusage all",
         "quit",
         ".endc",
         ".end",

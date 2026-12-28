@@ -45,6 +45,22 @@ Using native macOS arm64 `OpenVAF-Reloaded v24.0.3mob` (`bsimcmg107.osdi`, compi
 | **`small`** | `6,691` / `0.96M` | `30.49 s` | **`1.84 s`** (**`16.5×`**, `RMS 18.9 µV`) | **`1.37 s`** (**`22.3×`**) | `PASS` |
 | **`medium`** | `14,179` / `2.45M` | `107.45 s` | **`3.17 s`** (**`33.9×`**, `RMS 3.5 µV`) | **`2.37 s`** (**`45.3×`**) | `PASS` |
 | **`large`** | `35,867` | *(>10 min est.)* | **`9.53 s`** *(wall `9.97 s`)* | **`7.80 s`** *(wall `8.35 s`)* | `PASS` |
+| **`xlarge`** | `60,435` / `11.65M`* | *(>3 h est.)* | **`18.78 s`** *(wall `19.34 s`, `L2-K` 58.5%)* | **`15.26 s`** *(wall `16.34 s`, `L2-K` 69.0%)* | `PASS` |
+
+*\*`xlarge` `lu_nnz = 11.65M` is from upstream `bench/asap7_osdi/README.md` (Accelerate reports `Circuit total non-zeroes = 0`); `N=60,435` (`60,145` after `moderate` RCR, `289` nodes eliminated), `nnz=451k`, `LU-Unpivoted` + `MT-METIS`, `latches=0`, `singular=0`, peak RSS `558 MB` (`cons`) / `565 MB` (`mod`), StrongARM `0.7000/0.0000 V` (`cons-mod dp RMS = 0.87 mV`). For reference, upstream `ngspice-cuda` on RTX PRO 6000 reports `conservative 8.44 s` / `moderate 4.35 s` (`M5 Max` is `2.23×` / `3.51×` of discrete Blackwell GPU tran time with zero CUDA).*
+
+ASAP7 TT / FF / SS corner sweep (`ngspice-accel`, `latches=0`, `singular=0` on all 12 runs):
+
+| Preset / Corner | `cons` tran (wall) | `mod` tran (wall) | `L2-K` (`cons` / `mod`) | StrongARM trip (`cons` / `mod`) | `cons-mod` `dp` RMS | StrongARM |
+|---|---:|---:|---:|---:|---:|---|
+| **`medium` / TT** | `2.92 s` (`3.07 s`) | `2.35 s` (`2.53 s`) | — | `68.9` / `64.3 ps` | `1.18 mV` | `PASS` |
+| **`medium` / FF** | `3.19 s` (`3.33 s`) | `2.69 s` (`2.86 s`) | — | `58.9` / `57.5 ps` | `1.25 mV` | `PASS` |
+| **`medium` / SS** | `2.69 s` (`2.83 s`) | `2.39 s` (`2.57 s`) | — | `83.6` / `78.5 ps` | `1.38 mV` | `PASS` |
+| **`xlarge` / TT** | `18.78 s` (`19.34 s`) | `15.26 s` (`16.34 s`) | `58.5%` / `69.0%` | `64.6` / `67.3 ps` | `0.87 mV` | `PASS` |
+| **`xlarge` / FF** | `21.35 s` (`21.96 s`) | `17.90 s` (`19.02 s`) | `58.2%` / `68.6%` | `57.2` / `59.3 ps` | `0.88 mV` | `PASS` |
+| **`xlarge` / SS** | `17.01 s` (`17.67 s`) | `13.86 s` (`15.02 s`) | `58.0%` / `68.8%` | `76.3` / `80.9 ps` | `0.90 mV` | `PASS` |
+
+*(At `N=14,179` (`medium`), `L2-K` remains idle below its `R_est ≥ 5.5` auto-threshold; at `N=60,435` (`xlarge`, `R_est ≈ 10.3×`), `L2-K` skips 58%–69% of LU refactors across all corners. Trip delay is measured from the `0.30 ns` clock edge to `|V(outp) - V(outn)| ≥ 0.35 V`.)*
 
 ### ARM64 NEON `BSIM4v5` 8-Lane SoA Engine (`src/b4v5_neon_shim.h`)
 
