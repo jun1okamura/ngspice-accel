@@ -1,0 +1,147 @@
+# ngspice-accel
+
+**Native Apple Silicon (`Accelerate` FP64) Accelerator for Large Post-Layout RC-PEX in `ngspice-47`**
+
+Inspired by [`kentaroy47/ngspice-cuda`](https://github.com/kentaroy47/ngspice-cuda), **`ngspice-accel`** brings IEEE-754 **FP64** sparse direct LU acceleration, `.ac`/`.noise`/`.sp` complex solving, in-memory passive RCR condensation, and fast OpenMP frontend/device evaluation to **macOS on Apple Silicon** — with **zero CUDA, zero Metal GPU emulation, and zero external solver dependencies**.
+
+---
+
+## Why Apple Accelerate Instead of Metal GPU?
+
+- Apple Silicon GPUs (M1–M5 Max) have **no native hardware FP64 execution units**, and Metal / MPS / Metal 4 do not ship a sparse direct LU solver (`PAQ = LU` with pivoting and nested dissection).
+- Post-layout RC-PEX matrices routinely exhibit extreme conditioning (`κ ≥ 10⁸`, zero-diagonal ideal `VSRC` stamps, sub-mΩ stubs), where naive FP32 LU + FP64 iterative refinement stalls (empirically requiring 8+ IR iterations even with `1 mΩ` stubs on M5 Max, making it slower than native FP64).
+- **Apple's built-in `Accelerate` Sparse Solvers** provide multi-threaded IEEE-754 **FP64** `SparseFactorizationLU` (`macOS 15.5+`) and parallel **`MT-METIS`** nested dissection (`macOS 26.0+`) over Unified Memory — delivering massive speedups with zero PCIe transfer overhead and zero extra libraries to install.
+
+---
+
+## Measured Benchmarks (Apple M5 Max, macOS 27.2.1)
+
+Compared apples-to-apples against **Homebrew `/opt/homebrew/bin/ngspice`** (`ngspice-47`, KLU enabled, no OpenMP) on the exact same machine using `bench/bench_vs_local.py`:
+
+| Benchmark | Analysis / Size | Homebrew `ngspice` (KLU) | **`ngspice-accel`** | **Speedup** | Parity / Notes |
+|---|---|---:|---:|---:|---|
+| **`schematic` `.tran`** | `N=839` *(pre-layout)* | `0.664 s` tran *(wall `0.692 s`)* | **`0.512 s`** tran *(auto KLU+OMP)* | **`1.30×`** tran | Auto-stays on KLU below `MIN_N=3000` |
+| **`medium` `.tran` (`cons`)** | `N=14,119`, `lu=1.62M` | `59.21 s` tran *(wall `61.09 s`)* | **`3.84 s`** tran *(wall **`4.15 s`**)* | **`15.4×`** tran | `out_last RMS = 0.57 mV` |
+| **`medium` `.tran` (`mod`)** | `N=14,119`, `lu=1.62M` | `59.21 s` tran *(wall `61.09 s`)* | **`3.67 s`** tran *(wall **`4.02 s`**)* | **`16.1×`** tran | `out_last RMS = 4.95 mV` |
+| **`medium` `.dc`** | `N=14,119`, 51-pt `Vclk` | `7.52 s` wall | **`0.60 s`** wall | **`12.6×`** wall | `max\|dV\| = 4.07e-10 V` |
+| **`medium` `.ac`** | `N=14,119`, `F=201` (`10 Hz–1 GHz`) | `18.17 s` wall | **`2.24 s`** wall | **`8.10×`** wall | Complex FP64 (`LU-SPP`, `MT-METIS`) |
+| **Dense 3D 4-port `.sp`** | `N=13.8k`, `F=100`, `nrhs=4` | `7.92 s` wall | **`1.15 s`** wall | **`6.87×`** wall | **`max_rel = 0.00e+00`** |
+| **`large` `.ac`** | `N=35.6k`, `F=41` (`10 Hz–100 kHz`) | `41.72 s` wall | **`2.16 s`** wall | **`19.3×`** wall | 3D coupled RC-PEX |
+| **`large` `.tran` (`cons`)** | `N=35,575`, `lu=7.00M` | *est. `435.4 s`* (`453.1 ms/it`) | **`9.11 s`** tran *(wall **`9.99 s`**)* | **`~47.8×`** *(est.)* | `L2-K` skips ~66% of refactors |
+| **`large` `.tran` (`mod`)** | `N=35,575`, `lu=7.00M` | *est. `435.4 s`* | **`7.19 s`** tran *(wall **`8.26 s`**)* | **`~60.5×`** *(est.)* | `L2-K` skips ~72.5% of refactors |
+
+Additional exact complex parity checks (`conservative`, RCR OFF, vs. same-binary KLU):
+- **`.noise`** (`N=6.0k`, active CMOS LNA + PEX, `F=126`, adjoint `A^T`): `max_rel = 2.333e-8`
+- **4-port `.sp`** (`N=6.0k`, `F=100`, `nrhs=4`): `max_rel = 8.548e-9`
+- **2-port Active LNA `.sp+NOISE`** (`N=6.0k`, `F=80`, `nrhs=2`, adjoint `A^T`): `max_rel = 7.488e-9`
+
+---
+
+## Requirements
+
+- macOS **15.5+** (`SparseFactorizationLU`); **macOS 26.0+** recommended for parallel `SparseOrderMTMetis`
+- Apple Silicon Mac + Xcode Command Line Tools (`clang`, `make`)
+- Homebrew packages:
+  ```bash
+  brew install bison flex libomp suite-sparse
+  ```
+
+---
+
+## Quick Start
+
+```bash
+# Build CLI binary (install_macos/bin/ngspice)
+./scripts/build_ngspice_macos.sh
+
+# Build BOTH CLI and shared library (install_macos/lib/libngspice.dylib)
+BUILD_SHARED=1 ./scripts/build_ngspice_macos.sh
+
+# Run with Accelerate FP64 (default, auto-enabled for N >= 3000)
+OMP_NUM_THREADS=8 ./install_macos/bin/ngspice -b your_pex_deck.cir
+
+# Conservative exact mode
+OMP_NUM_THREADS=8 NGSPICE_CUDSS_PRESET=conservative ./install_macos/bin/ngspice -b your_pex_deck.cir
+
+# Compare against stock KLU using the exact same binary
+OMP_NUM_THREADS=8 NGSPICE_ACCEL=0 ./install_macos/bin/ngspice -b your_pex_deck.cir
+
+# Reproduce the benchmark suite vs. local Homebrew ngspice
+python3 ./bench/bench_vs_local.py
+```
+
+### Zero-Parse Python API (`pyngspice_cuda.py`)
+
+```python
+import pyngspice_cuda as pg
+
+with pg.NgspiceCudaSession(preset="moderate", use_gpu=True, omp_threads=8) as sim:
+    sim.source("your_pex_deck.cir")   # Auto-loads install_macos/lib/libngspice.dylib
+    sim.tran("0.1n", "2.0n")
+    v_out = sim.vector("v(out_15)")
+    sim.set_temp(85.0)                # Zero-reparse corner sweep
+    sim.tran("0.1n", "2.0n")
+```
+
+---
+
+## Key Environment Variables
+
+| Variable | Default | Description |
+|---|---:|---|
+| `NGSPICE_ACCEL` | `1` | `1` = Apple Accelerate FP64 LU, `0` = stock CPU KLU |
+| `NGSPICE_ACCEL_MIN_N` | `3000` | Minimum matrix dimension `N` routed to Accelerate |
+| `NGSPICE_ACCEL_PIVOT` | `unpiv` | `unpiv` (auto-latches `Unpiv → SPP → TPP`), `spp`, or `tpp` |
+| `NGSPICE_ACCEL_ORDER` | `mtmetis` | `mtmetis` (macOS 26+), `metis`, `amd`, or `default` |
+| `NGSPICE_ACCEL_WOODBURY` | `1` | Exact cached partial-row Sherman-Morrison-Woodbury (`L2-W`) |
+| `NGSPICE_ACCEL_GMRES` | `1` | Exact matrix-free stale-LU Right-GMRES (`L2-K`, auto `R_est ≥ 5.5`) |
+| `NGSPICE_ACCEL_GMRES_RTOL` | `1e-8` | Relative residual target for `L2-K` |
+| `NGSPICE_ACCEL_AC` | `1` | Accelerate complex FP64 solver for `.ac` / `.noise` / `.sp` |
+| `NGSPICE_ACCEL_VERBOSE` | `1` | Print solver init/summary counters (`0` = quiet) |
+| `NGSPICE_CUDSS_PRESET` | `moderate` | `conservative` (exact stepping, RCR off) or `moderate` (default) |
+
+---
+
+## Engineering Notes
+
+- **Zero CUDA code**: All CUDA kernels (`*.cu`), `cuDSS` code, and x86 AVX-512 files from `ngspice-cuda` are intentionally excluded. `src/accelerate_klu_hook.h` implements the hook interface cleanly on top of Apple's `Accelerate.framework` (`otool -L` links only `Accelerate`, `libomp`, `libc++`, and `libSystem`).
+- **Apple Accelerate `SparseGetTranspose()` workaround**: On macOS 27.2.1, calling `SparseSolve(SparseGetTranspose(fac_complex), DenseMatrix_Complex_Double, ...)` with `nrhs > 1` corrupts adjoint solves (breaking `.sp+NOISE` `NF`). `accelerate_klu_hook.h` works around this with a column-by-column `DenseVector_Complex_Double` loop, restoring exact machine-precision agreement with KLU (`max_rel = 7.49e-9`).
+- **Why `jfloor = 0.0` by default**: KCL-residual-gated Chord-Woodbury is implemented (opt-in via `NGSPICE_ACCEL_CHORD_JFLOOR=1e-6`), but under `ngspice`'s stock NR loop, exact `jfloor = 0.0` + `L2-K` delivered strictly fewer iterations and faster wall time on both `medium` and `large`.
+
+---
+
+## Repository Structure
+
+```text
+ngspice-accel/
+├── src/accelerate_klu_hook.h        # Apple Accelerate FP64 real + Complex_Double + L2-W + L2-K backend
+├── scripts/build_ngspice_macos.sh   # macOS ARM64 CLI & libngspice.dylib builder
+├── patches/
+│   ├── ngspice-47-cuda-cudss.patch  # Upstream ngspice-47 patch (pure-C opts + KLU hooks reused)
+│   └── upstream_prs/                # 5 standalone pure-C patches for ngspice pre-master-48
+├── python/pyngspice_cuda.py         # Zero-parse in-process Python API (auto-detects libngspice.dylib)
+├── bench/
+│   ├── bench_vs_local.py            # Pure-stdlib comparison vs. local Homebrew ngspice
+│   ├── gen_pex_bench.py             # PDK-free CMOS + 3D RC-PEX deck generator
+│   ├── run_bench.sh                 # Benchmark runner
+│   ├── verify_waveforms.py          # Uniform-grid waveform parity checker
+│   ├── rcr_reduce.py                # Standalone passive RCR reducer
+│   └── asap7_osdi/                  # ASAP7 7nm FinFET OSDI benchmark suite
+├── pyproject.toml
+├── LICENSE                          # BSD 3-Clause
+└── README.md
+```
+
+---
+
+## Credits & License
+
+- **BSD 3-Clause License** — see [LICENSE](LICENSE).
+- Inspired by and reusing the pure-C optimization patches, KLU hook interface, Python wrapper, and synthetic benchmarks from **[`kentaroy47/ngspice-cuda`](https://github.com/kentaroy47/ngspice-cuda)** (BSD-3-Clause).
+- Built on **[`ngspice-47`](https://ngspice.sourceforge.io/)**, **[SuiteSparse KLU](https://github.com/DrTimothyAldenDavis/SuiteSparse)**, and **Apple Accelerate**.
+
+---
+
+## 日本語概要
+
+`ngspice-accel` は、[`kentaroy47/ngspice-cuda`](https://github.com/kentaroy47/ngspice-cuda) に着想を得た **macOS / Apple Silicon 専用** の `ngspice-47` 高速化パッケージです。**CUDA / Metal GPU エミュレーションを一切使わず**、macOS 標準の **Apple `Accelerate`（IEEE-754 FP64 `SparseFactorizationLU` + `MT-METIS`）** と純 C 最適化（RCR 縮約・OpenMP・Arena `CKTsetup`・`L2-W`/`L2-K`）を組み合わせています。Apple M5 Max 実測で Homebrew `ngspice-47`（KLU）比 **`.tran` 最大 `~60.5×`（`medium` `15.4〜16.1×`）・`.dc` `12.6×`・`.ac` `19.3×`・3D 4-port `.sp` `6.87×`（誤差 `0.00`）** を達成しています。

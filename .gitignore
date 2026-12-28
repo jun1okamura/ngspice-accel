@@ -1,0 +1,33 @@
+# Build & install outputs
+build/
+build_macos/
+install/
+install_macos/
+*.dylib
+*.so
+*.a
+*.la
+*.lo
+*.o
+
+# Benchmark / test outputs
+bench_out/
+vs_local_out/
+v1_test_out/
+*.dat
+*.raw
+*.log
+*.out
+*.err
+*.tar.gz
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+.venv*
+venv*/
+
+# macOS
+.DS_Store
