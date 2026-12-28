@@ -27,8 +27,8 @@ Compared apples-to-apples against **Homebrew `/opt/homebrew/bin/ngspice`** (`ngs
 | **`medium` `.ac`** | `N=14,119`, `F=201` (`10 Hz–1 GHz`) | `18.17 s` wall | **`2.24 s`** wall | **`8.10×`** wall | Complex FP64 (`LU-SPP`, `MT-METIS`) |
 | **Dense 3D 4-port `.sp`** | `N=13.8k`, `F=100`, `nrhs=4` | `7.92 s` wall | **`1.15 s`** wall | **`6.87×`** wall | **`max_rel = 0.00e+00`** |
 | **`large` `.ac`** | `N=35.6k`, `F=41` (`10 Hz–100 kHz`) | `41.72 s` wall | **`2.16 s`** wall | **`19.3×`** wall | 3D coupled RC-PEX |
-| **`large` `.tran` (`cons`)** | `N=35,575`, `lu=7.00M` | *est. `435.4 s`* (`453.1 ms/it`) | **`9.11 s`** tran *(wall **`9.99 s`**)* | **`~47.8×`** *(est.)* | `L2-K` skips ~66% of refactors |
-| **`large` `.tran` (`mod`)** | `N=35,575`, `lu=7.00M` | *est. `435.4 s`* | **`7.19 s`** tran *(wall **`8.26 s`**)* | **`~60.5×`** *(est.)* | `L2-K` skips ~72.5% of refactors |
+| **`large` `.tran` (`cons`)** | `N=35,575`, `lu=7.00M` | **`524.17 s`** tran *(wall `542.42 s`)* | **`9.35 s`** tran *(wall **`10.23 s`**)* | **`56.1×`** tran *(wall `53.0×`)* | `L2-K` `66.3%`, `out_last RMS = 14.7 µV` |
+| **`large` `.tran` (`mod`)** | `N=35,575`, `lu=7.00M` | **`524.17 s`** tran *(wall `542.42 s`)* | **`8.86 s`** tran *(wall **`10.05 s`**)* | **`59.2×`** tran *(wall `54.0×`)* | `L2-K` `72.5%`, `out_last RMS = 5.82 mV` |
 
 Additional exact complex parity checks (`conservative`, RCR OFF, vs. same-binary KLU):
 - **`.noise`** (`N=6.0k`, active CMOS LNA + PEX, `F=126`, adjoint `A^T`): `max_rel = 2.333e-8`
@@ -44,7 +44,7 @@ Using native macOS arm64 `OpenVAF-Reloaded v24.0.3mob` (`bsimcmg107.osdi`, compi
 | **`schematic`** | `209` / `1.3k` | `0.08 s` | **`0.07 s`** (`1.2×`, `RMS 4.1 µV`) | **`0.05 s`** (`1.7×`) | `PASS` |
 | **`small`** | `6,691` / `0.96M` | `30.49 s` | **`1.84 s`** (**`16.5×`**, `RMS 18.9 µV`) | **`1.37 s`** (**`22.3×`**) | `PASS` |
 | **`medium`** | `14,179` / `2.45M` | `107.45 s` | **`3.17 s`** (**`33.9×`**, `RMS 3.5 µV`) | **`2.37 s`** (**`45.3×`**) | `PASS` |
-| **`large`** | `35,867` | *(>10 min est.)* | **`9.53 s`** *(wall `9.97 s`)* | **`7.80 s`** *(wall `8.35 s`)* | `PASS` |
+| **`large`** | `35,867` / `14.37M` | **`2,241.79 s`** *(wall `2,242.31 s`)* | **`9.53 s`** (**`235.2×`**, `RMS 3.68 µV`) | **`7.80 s`** (**`287.4×`**, `RMS 1.26 mV`) | `PASS` |
 | **`xlarge`** | `60,435` / `11.65M`* | *(>3 h est.)* | **`18.78 s`** *(wall `19.34 s`, `L2-K` 58.5%)* | **`15.26 s`** *(wall `16.34 s`, `L2-K` 69.0%)* | `PASS` |
 
 *\*`xlarge` `lu_nnz = 11.65M` is from upstream `bench/asap7_osdi/README.md` (Accelerate reports `Circuit total non-zeroes = 0`); `N=60,435` (`60,145` after `moderate` RCR, `289` nodes eliminated), `nnz=451k`, `LU-Unpivoted` + `MT-METIS`, `latches=0`, `singular=0`, peak RSS `558 MB` (`cons`) / `565 MB` (`mod`), StrongARM `0.7000/0.0000 V` (`cons-mod dp RMS = 0.87 mV`). For reference, upstream `ngspice-cuda` on RTX PRO 6000 reports `conservative 8.44 s` / `moderate 4.35 s` (`M5 Max` is `2.23×` / `3.51×` of discrete Blackwell GPU tran time with zero CUDA).*
@@ -183,4 +183,4 @@ ngspice-accel/
 
 ## 日本語概要
 
-`ngspice-accel` は、[`kentaroy47/ngspice-cuda`](https://github.com/kentaroy47/ngspice-cuda) に着想を得た **macOS / Apple Silicon 専用** の `ngspice-47` 高速化パッケージです。**CUDA / Metal GPU エミュレーションを一切使わず**、macOS 標準の **Apple `Accelerate`（IEEE-754 FP64 `SparseFactorizationLU` + `MT-METIS`）** と純 C 最適化（RCR 縮約・OpenMP・Arena `CKTsetup`・`L2-W`/`L2-K`）を組み合わせています。Apple M5 Max 実測で Homebrew `ngspice-47`（KLU）比 **`.tran` 最大 `~60.5×`（`medium` `15.4〜16.1×`）・`.dc` `12.6×`・`.ac` `19.3×`・3D 4-port `.sp` `6.87×`（誤差 `0.00`）** を達成しています。
+`ngspice-accel` は、[`kentaroy47/ngspice-cuda`](https://github.com/kentaroy47/ngspice-cuda) に着想を得た **macOS / Apple Silicon 専用** の `ngspice-47` 高速化パッケージです。**CUDA / Metal GPU エミュレーションを一切使わず**、macOS 標準の **Apple `Accelerate`（IEEE-754 FP64 `SparseFactorizationLU` + `MT-METIS`）** と純 C 最適化（RCR 縮約・OpenMP・Arena `CKTsetup`・`L2-W`/`L2-K`）を組み合わせています。Apple M5 Max 実測で Homebrew `ngspice-47`（KLU）比 **`.tran` 最大 `59.2×`（`large` `56.1〜59.2×`・ASAP7 `large` `235.2〜287.4×`・`medium` `15.4〜16.1×`）・`.dc` `12.6×`・`.ac` `19.3×`・3D 4-port `.sp` `6.87×`（誤差 `0.00`）** を達成しています。
