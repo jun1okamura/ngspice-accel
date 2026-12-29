@@ -17,6 +17,11 @@ asap7_bench_out/
 bench_out/
 vs_local_out/
 v1_test_out/
+bench_began_out/
+bench_openyield_out/
+*.sp
+*.sp.gz
+*.cir
 *.dat
 *.raw
 *.log
