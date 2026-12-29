@@ -17,6 +17,7 @@
  * Environment variables (also respects NGSPICE_CUDSS* aliases):
  *   NGSPICE_ACCEL / NGSPICE_CUDSS          : 1=Accelerate LU (default), 0=stock KLU
  *   NGSPICE_ACCEL_MIN_N / ..._MIN_N        : min matrix dim N (default: 3000)
+ *   NGSPICE_ACCEL_MIN_FILL                 : min sym factorSize_Double/8/nnz (default: 6.0; 0=off)
  *   NGSPICE_ACCEL_PIVOT                    : unpiv (default, auto-latch) | spp | tpp
  *   NGSPICE_ACCEL_ORDER                    : mtmetis (default, macOS 26+) | metis | amd | default
  *   NGSPICE_ACCEL_WOODBURY                 : 1=enable exact L2-W (default), 0=disable
@@ -198,6 +199,11 @@ static inline int accel_min_n(void)
     v = getenv("NGSPICE_CUDSS_MIN_N");
     if (v && *v) return atoi(v);
     return 3000;
+}
+
+static inline double accel_min_fill(void)
+{
+    return accel_env_double2("NGSPICE_ACCEL_MIN_FILL", NULL, 6.0);
 }
 
 static inline int accel_initial_pivot_lvl(void)
@@ -503,11 +509,25 @@ static int cudss_klu_analyze(KLUmatrix *km)
         }
     }
 
+    const double lu_est_elems = (double) ctx->sym.factorSize_Double / (double) sizeof(double);
+    const double fill_ratio = (ctx->nz > 0) ? (lu_est_elems / (double) ctx->nz) : 0.0;
+    const double min_fill = accel_min_fill();
+    if (min_fill > 0.0 && fill_ratio < min_fill) {
+        if (ctx->verbose) {
+            fprintf(stderr,
+                    "[ngspice-Accelerate] Fallback to KLU: N=%d, nnz=%d, fill_est=%.2fx < min_fill=%.2fx (sym=%.1fms)\n",
+                    ctx->n, ctx->nz, fill_ratio, min_fill, ctx->t_sym_ms);
+        }
+        km->CUDSSctx = ctx;
+        cudss_klu_destroy(km);
+        return -1;
+    }
+
     if (ctx->verbose) {
         fprintf(stderr,
-                "[ngspice-Accelerate] Init: Apple Accelerate FP64 %s (%s) | N=%d, nnz=%d | sym=%.1fms | L2W=%d L2K=%d\n",
+                "[ngspice-Accelerate] Init: Apple Accelerate FP64 %s (%s) | N=%d, nnz=%d, fill_est=%.2fx | sym=%.1fms | L2W=%d L2K=%d\n",
                 accel_pivot_name(ctx->pivot_lvl), accel_order_name(ctx->ord_alg),
-                ctx->n, ctx->nz, ctx->t_sym_ms, ctx->w_en, ctx->g_en);
+                ctx->n, ctx->nz, fill_ratio, ctx->t_sym_ms, ctx->w_en, ctx->g_en);
     }
 
     km->CUDSSctx = ctx;

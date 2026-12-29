@@ -27,5 +27,16 @@ Measured on **Apple M5 Max (18-core / 64 GB), macOS 27.2.1 (`arm64`)** against H
 | `16x16` | `17,934` (`125.7k`) | `6,370` (**`5.1%`**) | `13.75 s` (`7.84 s` / **`3.75 s`**) | `17.41 s` (**`3.41 s`** / `11.55 s`, `2.30×`) | `355 / 390 MB` |
 | `32x32` | `49,463` (`350.5k`) | `59,502` (**`17.0%`**) | `40.15 s` (`20.86 s` / **`12.49 s`**) | `42.68 s` (**`10.62 s`** / `25.25 s`, `2.09×`) | `960 / 1,007 MB` |
 
-- **Actionable takeaway**: OpenMP device loading is **`1.96×–2.30×` faster** in `ngspice-accel`, but because the SRAM matrix has only **`5%–17%` fill-in** (`R_est ≈ 2.1×–2.3×`), `KLU` beats multi-threaded `Accelerate` on solve time even at `N=49.5k`.
-- Extending auto-dispatch beyond `MIN_N=3000` with a **fill-in ratio / `R_est` gate** would keep `KLU` for ultra-sparse SRAM matrices while retaining `2×` OpenMP load speedup (~`26 s` on `32x32`, **`1.54×` faster than Homebrew**).
+## 3. Fill-Ratio Auto-Fallback Gate (`NGSPICE_ACCEL_MIN_FILL = 6.0`) — Verified
+
+Measured `fill_est = sym.factorSize_Double / 8 / nnz` cleanly separates ultra-sparse SRAM arrays from RC-PEX/PDN meshes:
+
+| Circuit | `N` | `fill_est` | Action | Before (ACC) | Homebrew KLU | **After (auto)** | Speedup vs Home / Before |
+|---|---:|---:|---|---:|---:|---:|---|
+| `OpenYield 16x16` | `17,933` | **`2.84×`** | Fallback → KLU | `17.41 s` | `13.75 s` | **`10.44 s`** | **`1.32×` / `1.67×`** |
+| `OpenYield 32x32` | `49,462` | **`2.85×`** | Fallback → KLU | `42.68 s` | `40.15 s` | **`32.45 s`** | **`1.24×` / `1.32×`** |
+| `BeGAN sky130_jpeg_irreg` | `280,387` | **`7.43×`** | Accelerate | `18.05 s` | `15.96 s` | `20.70 s` (`fac 20.5 ms`) | Active (`4.4×` fac) |
+| `ASAP7 small` | `6,690` | **`14.80×`** | Accelerate | `1.84 s` | `30.49 s` | **`1.88 s`** | **`16.2×`** |
+| `CMOS medium` | `14,118` | **`17.43×`** | Accelerate | `4.15 s` | `61.81 s` | **`4.64 s`** | **`13.3×`** |
+
+Set `NGSPICE_ACCEL_MIN_FILL=0` to disable the gate and force Accelerate.
