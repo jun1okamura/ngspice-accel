@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 434" width="920" height="434" role="img" aria-label="ngspice-accel transient runtime comparison on Apple M5 Max">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 594" width="920" height="594" role="img" aria-label="ngspice-accel transient runtime comparison on Apple M5 Max">
   <style>
     .title { font: 700 18px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
     .sub   { font: 400 12px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #59636e; }
@@ -8,7 +8,7 @@
     .badge { font: 700 11px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #0550ae; }
     .leg   { font: 500 11.5px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
   </style>
-  <rect width="920" height="434" rx="10" fill="#ffffff" stroke="#d1d9e0" stroke-width="1"/>
+  <rect width="920" height="594" rx="10" fill="#ffffff" stroke="#d1d9e0" stroke-width="1"/>
   <text x="28" y="34" class="title">Transient Runtime Comparison — Apple M5 Max (macOS 27.2.1, log scale)</text>
   <text x="28" y="53" class="sub">Lower is better. All bars are full measured runs vs. Homebrew ngspice-47 (single-threaded KLU, no OpenMP). Zero CUDA.</text>
   <rect x="28" y="65" width="12" height="12" rx="2" fill="#8c959f"/>
@@ -18,16 +18,16 @@
   <rect x="470" y="65" width="12" height="12" rx="2" fill="#1a7f37"/>
   <text x="488" y="75" class="leg">ngspice-accel (moderate)</text>
   <text x="892" y="96" text-anchor="end" class="tick">Speedup (cons / mod)</text>
-  <line x1="232.0" y1="100" x2="232.0" y2="394" stroke="#eaeef2" stroke-width="1"/>
-  <text x="232.0" y="410" text-anchor="middle" class="tick">1 s</text>
-  <line x1="349.0" y1="100" x2="349.0" y2="394" stroke="#eaeef2" stroke-width="1"/>
-  <text x="349.0" y="410" text-anchor="middle" class="tick">10 s</text>
-  <line x1="466.0" y1="100" x2="466.0" y2="394" stroke="#eaeef2" stroke-width="1"/>
-  <text x="466.0" y="410" text-anchor="middle" class="tick">100 s</text>
-  <line x1="583.0" y1="100" x2="583.0" y2="394" stroke="#eaeef2" stroke-width="1"/>
-  <text x="583.0" y="410" text-anchor="middle" class="tick">1,000 s</text>
-  <line x1="700.0" y1="100" x2="700.0" y2="394" stroke="#eaeef2" stroke-width="1"/>
-  <text x="700.0" y="410" text-anchor="middle" class="tick">10,000 s</text>
+  <line x1="232.0" y1="100" x2="232.0" y2="498" stroke="#eaeef2" stroke-width="1"/>
+  <text x="232.0" y="514" text-anchor="middle" class="tick">1 s</text>
+  <line x1="349.0" y1="100" x2="349.0" y2="498" stroke="#eaeef2" stroke-width="1"/>
+  <text x="349.0" y="514" text-anchor="middle" class="tick">10 s</text>
+  <line x1="466.0" y1="100" x2="466.0" y2="498" stroke="#eaeef2" stroke-width="1"/>
+  <text x="466.0" y="514" text-anchor="middle" class="tick">100 s</text>
+  <line x1="583.0" y1="100" x2="583.0" y2="498" stroke="#eaeef2" stroke-width="1"/>
+  <text x="583.0" y="514" text-anchor="middle" class="tick">1,000 s</text>
+  <line x1="700.0" y1="100" x2="700.0" y2="498" stroke="#eaeef2" stroke-width="1"/>
+  <text x="700.0" y="514" text-anchor="middle" class="tick">10,000 s</text>
   <text x="220" y="132" text-anchor="end" class="label">medium .tran (N=14.1k)</text>
   <rect x="232" y="110" width="207.4" height="10" rx="2" fill="#8c959f"/>
   <text x="445.4" y="119" class="val">59.21 s</text>
@@ -85,5 +85,33 @@
   <text x="376.5" y="385" class="val">15.26 s</text>
   <rect x="762" y="357" width="130" height="22" rx="11" fill="#ddf4ff" stroke="#54aeff" stroke-width="0.6"/>
   <text x="827" y="372" text-anchor="middle" class="badge">290.5× / 357.4×</text>
-  <text x="28" y="420" class="tick">Source: ngspice-accel v0.1.0 (Apple M5 Max, 18-core / 64 GB). ASAP7 xlarge KLU fill-in: 26.47M (90.9 min) vs. Accelerate 15.26 s (mod).</text>
+
+  <!-- Row 7: OpenYield 16x16 (ultra-sparse 6T SRAM, auto fallback to KLU) -->
+  <text x="220" y="422" text-anchor="end" class="label">OpenYield 16×16 (N=17.9k)</text>
+  <rect x="232" y="400" width="133.2" height="10" rx="2" fill="#8c959f"/>
+  <text x="371.2" y="409" class="val">13.75 s</text>
+  <rect x="232" y="413" width="119.2" height="10" rx="2" fill="#0969da"/>
+  <text x="357.2" y="422" class="val">10.44 s (auto → KLU + OMP)</text>
+  <rect x="232" y="426" width="145.2" height="10" rx="2" fill="#d0d7de"/>
+  <text x="383.2" y="435" class="val">17.41 s (pre-gate ACC)</text>
+  <rect x="752" y="407" width="140" height="22" rx="11" fill="#fff8c5" stroke="#d4a72c" stroke-width="0.6"/>
+  <text x="822" y="422" text-anchor="middle" style="font: 700 10.5px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #7d4e00;">1.32× (1.67×↑)</text>
+
+  <!-- Row 8: OpenYield 32x32 (ultra-sparse 6T SRAM, auto fallback to KLU) -->
+  <rect x="18" y="442" width="884" height="48" rx="4" fill="#f6f8fa" opacity="0.65"/>
+  <text x="220" y="470" text-anchor="end" class="label">OpenYield 32×32 (N=49.5k)</text>
+  <rect x="232" y="448" width="187.6" height="10" rx="2" fill="#8c959f"/>
+  <text x="425.6" y="457" class="val">40.15 s</text>
+  <rect x="232" y="461" width="176.8" height="10" rx="2" fill="#0969da"/>
+  <text x="414.8" y="470" class="val">32.45 s (auto → KLU + OMP)</text>
+  <rect x="232" y="474" width="190.7" height="10" rx="2" fill="#d0d7de"/>
+  <text x="428.7" y="483" class="val">42.68 s (pre-gate ACC)</text>
+  <rect x="752" y="455" width="140" height="22" rx="11" fill="#fff8c5" stroke="#d4a72c" stroke-width="0.6"/>
+  <text x="822" y="470" text-anchor="middle" style="font: 700 10.5px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #7d4e00;">1.24× (1.32×↑)</text>
+
+  <!-- BeGAN PDN single-point .op callout -->
+  <rect x="28" y="528" width="864" height="32" rx="6" fill="#f6f8fa" stroke="#d1d9e0" stroke-width="1"/>
+  <text x="460" y="548" text-anchor="middle" class="val" style="fill: #1f2328;">BeGAN sky130_jpeg_irreg (N=280.4k, lu=5.45M, .op):  fac 91.1 → 31.7 ms (2.87×, 2 calls) | analysis 0.703 → 0.372 s (1.89×) | ΔV=0</text>
+
+  <text x="28" y="579" class="tick">Apple M5 Max (18-core / 64 GB). ASAP7 xlarge KLU fill-in: 26.47M vs. Accelerate 15.26 s. OpenYield auto-gates to KLU+OMP below MIN_FILL=6.0 (fill_est 2.84×–2.85×).</text>
 </svg>
