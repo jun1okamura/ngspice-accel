@@ -40,3 +40,27 @@ Measured `fill_est = sym.factorSize_Double / 8 / nnz` cleanly separates ultra-sp
 | `CMOS medium` | `14,118` | **`17.43×`** | Accelerate | `4.15 s` | `61.81 s` | **`4.64 s`** | **`13.3×`** |
 
 Set `NGSPICE_ACCEL_MIN_FILL=0` to disable the gate and force Accelerate.
+
+## 4. Single-Run Thread Tuning & Rejected Experiments (`OpenYield`)
+
+### `num_threads` Sweep (`OpenYield 32x32`, `MIN_FILL=6.0` → `KLU`, controlled)
+
+| `num_threads` | Total | `load` | `fac` | `slv` | iters |
+|---:|---:|---:|---:|---:|---:|
+| 1 | `42.23 s` | `23.88 s` | `10.07 s` | `2.48 s` | `5,194` |
+| 4 | `28.72 s` | `10.27 s` | `10.06 s` | `2.47 s` | `5,194` |
+| **8** | **`26.01 s`** | **`8.50 s`** | **`9.52 s`** | **`2.38 s`** | **`5,194`** |
+| 12 | `28.51 s` | `9.50 s` | `10.14 s` | `2.47 s` | `5,194` |
+| 18 | `29.88 s` | `9.98 s` | `10.53 s` | `2.50 s` | `5,194` |
+
+`num_threads=8` is the M5 Max sweet spot (`load` **2.81×**, Total **1.62×** vs `1T`).
+
+### Rejected Optimizations (Controlled A/B Tests)
+- **`option bypass=1` (kept OFF)**:
+  - `OpenYield 16x16` (`8T`): `8.57 s → 8.37 s` (`-2.4%`, iters `5,127 → 5,375`).
+  - `OpenYield 32x32` (`8T`): `29.46 s → 31.44 s` (**`+6.7%` slower**, iters `5,194 → 5,543`).
+  - `CMOS medium` (`64` MOS): `4.64 s → 6.21 s` (`RMS = 3.25e-4 V`).
+  - Extra Newton iterations outweigh the skipped BSIM4 evaluations on both small and large circuits.
+- **Stale-LU Right-GMRES `L2-K` (`m=2`, `rtol=1e-8`) on `OpenYield 16x16`**:
+  - Linear hit rate was **87.5%** (`13,419 / 15,344`, avg `1.62` solves), but perturbed Newton convergence inflated total iterations `5,127 → 15,346` (`3×`), raising wall time from `8.57 s → 33.02 s`.
+  - Confirms the existing `R_est >= 5.5×` auto-gate is well calibrated.
