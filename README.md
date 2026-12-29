@@ -82,14 +82,14 @@ Full report: [`docs/began_openyield_benchmarks.md`](docs/began_openyield_benchma
 
 - **`BeGAN-benchmarks` (OpenROAD / OpeNPDN DC IR-drop, `9.7k` → `280k` nodes)**:
   - On **`sky130_jpeg_irreg` (`N=280,388`, `lu_nnz=5.45M`)**, numeric `fac` drops **`91.1 ms → 31.7 ms` (`2.87×`, 2 calls)** and analysis time drops **`0.703 s → 0.372 s` (`1.89×`)** with **`max|dV| = 0.000e+00 V`**, `latches=0`, `singular=0`, and RSS `836–943 MB` (single-point `.op` wall time is 92%–97% netlist parsing).
-- **`OpenYield` (6T SRAM macro + distributed RC, `uic`)** — auto-gated by `NGSPICE_ACCEL_MIN_FILL=6.0`, tuned with `num_threads=8`:
+- **`OpenYield` (6T SRAM macro + distributed RC, `uic`)** — `NGSPICE_ACCEL_MIN_FILL=6.0` + parallel gather `BSIM4LoadRhsMat` (`NGSPICE_B4_PAR_STAMP=1`) + `num_threads=8`:
 
-| Array | `N` (`nnz`) | `fill_est` | Homebrew KLU | Pre-gate ACC | `MIN_FILL` (initial) | **`ngspice-accel` `8T` best** | Speedup (vs Home / Pre-gate) |
+| Array | `N` (`nnz`) | `fill_est` | Homebrew KLU | Pre-gate ACC | `MIN_FILL` (`par=0`) | **`ngspice-accel` (`par=1`)** | Speedup (vs Home / Pre-gate) |
 |---|---:|---:|---:|---:|---:|---:|---|
-| **`16×16`** | `17,933` (`125.7k`) | **`2.84×`** | `13.75 s` | `17.41 s` | `10.44 s` | **`8.57 s`** (`load 3.10 s`) | **`1.60×` / `2.03×`** |
-| **`32×32`** | `49,462` (`350.5k`) | **`2.85×`** | `40.15 s` | `42.68 s` | `32.45 s` | **`26.01 s`** (`load 8.50 s`) | **`1.54×` / `1.64×`** |
+| **`16×16`** | `17,933` (`125.7k`) | **`2.84×`** | `13.75 s` | `17.41 s` | `7.81 s` (`load 2.64 s`) | **`6.87 s`** (`load 1.93 s`, `RMS 2.25e-11 V`) | **`2.00×` / `2.54×`** |
+| **`32×32`** | `49,462` (`350.5k`) | **`2.85×`** | `40.15 s` | `42.68 s` | `29.00 s` (`load 9.80 s`) | **`25.33 s`** (`load 5.90 s`, `RMS 2.24e-12 V`) | **`1.59×` / `1.69×`** |
 
-*(Ultra-sparse 6T SRAM arrays have only `5%–17%` KLU fill-in; `MIN_FILL=6.0` keeps `KLU` for solving while retaining `2.81×` OpenMP device-load speedup at `num_threads=8` (`42.23 s` at `1T` → `26.01 s` at `8T` on `32×32`). Controlled A/B tests rejected `bypass=1` (`+6.7%` slower on `32×32`) and `L2-K` `m=2` (`3×` Newton iters on `16×16`). RC-PEX/PDN meshes stay well above `6.0×`: `BeGAN` `7.43×`, `ASAP7 small` `14.80×`, `CMOS medium` `17.43×`.)*
+*(Ultra-sparse 6T SRAM arrays have only `5%–17%` KLU fill-in and a single `99.4%` irreducible BTF block; `MIN_FILL=6.0` keeps `KLU` while parallel gather-by-destination `BSIM4LoadRhsMat` cuts `Matrix load` by **`1.66×` (`9.80 → 5.90 s`)** on `32×32` with zero atomics and deterministic ordering. RC-PEX/PDN meshes stay well above `6.0×`: `BeGAN` `7.43×`, `ASAP7 small` `14.77×`, `CMOS medium` `17.00×`.)*
 
 ---
 
@@ -163,6 +163,7 @@ with pg.NgspiceCudaSession(preset="moderate", use_gpu=True, omp_threads=8) as si
 |---|---:|---|
 | `NGSPICE_ACCEL` | `1` | `1` = Apple Accelerate FP64 LU, `0` = stock CPU KLU |
 | `NGSPICE_ACCEL_MIN_N` | `3000` | Minimum matrix dimension `N` routed to Accelerate |
+| `NGSPICE_B4_PAR_STAMP` | `1` | Parallel gather-by-destination `BSIM4LoadRhsMat` stamp scatter (`n_inst >= 128`, `0` = sequential) |
 | `NGSPICE_ACCEL_MIN_FILL` | `6.0` | Auto-fallback to KLU when `sym.factorSize_Double/8/nnz < min_fill` (`0` = force Accelerate) |
 | `NGSPICE_ACCEL_PIVOT` | `unpiv` | `unpiv` (auto-latches `Unpiv → SPP → TPP`), `spp`, or `tpp` |
 | `NGSPICE_ACCEL_ORDER` | `mtmetis` | `mtmetis` (macOS 26+), `metis`, `amd`, or `default` |
@@ -238,4 +239,4 @@ ngspice-accel/
 
 ## 日本語概要
 
-`ngspice-accel` は、[`kentaroy47/ngspice-cuda`](https://github.com/kentaroy47/ngspice-cuda) に着想を得た **macOS / Apple Silicon 専用** の `ngspice-47` 高速化パッケージです。**CUDA / Metal GPU エミュレーションを一切使わず**、macOS 標準の **Apple `Accelerate`（IEEE-754 FP64 `SparseFactorizationLU` + `MT-METIS`）** と純 C 最適化（RCR 縮約・OpenMP・Arena `CKTsetup`・`L2-W`/`L2-K`・**`MIN_FILL=6.0` 低フィルイン時 `KLU` 自動フォールバック**）を組み合わせています。Apple M5 Max 実測で Homebrew `ngspice-47`（KLU）比 **`.tran` 最大 `357.4×`（ASAP7 `xlarge` `290.5〜357.4×`・`large` `56.1〜59.2×`・`medium` `15.4〜16.1×`）・`.dc` `12.6×`・`.ac` `19.3×`・3D 4-port `.sp` `6.87×`（誤差 `0.00`）**、さらに **BeGAN PDN `N=280.4k`** で `fac 2.87×`（`0.000 V`）・**OpenYield 6T SRAM** で **`16×16` `1.60×`（`8.57 s`, ゲート前比 `2.03×`）・`32×32` `1.54×`（`26.01 s`, `num_threads=8` 最適、ゲート前比 `1.64×`）** を達成しています。
+`ngspice-accel` は、[`kentaroy47/ngspice-cuda`](https://github.com/kentaroy47/ngspice-cuda) に着想を得た **macOS / Apple Silicon 専用** の `ngspice-47` 高速化パッケージです。**CUDA / Metal GPU エミュレーションを一切使わず**、macOS 標準の **Apple `Accelerate`（IEEE-754 FP64 `SparseFactorizationLU` + `MT-METIS`）** と純 C 最適化（RCR 縮約・OpenMP・Arena `CKTsetup`・`L2-W`/`L2-K`・**`MIN_FILL=6.0` 低フィルイン時 `KLU` 自動フォールバック**）を組み合わせています。Apple M5 Max 実測で Homebrew `ngspice-47`（KLU）比 **`.tran` 最大 `357.4×`（ASAP7 `xlarge` `290.5〜357.4×`・`large` `56.1〜59.2×`・`medium` `15.4〜16.1×`）・`.dc` `12.6×`・`.ac` `19.3×`・3D 4-port `.sp` `6.87×`（誤差 `0.00`）**、さらに **BeGAN PDN `N=280.4k`** で `fac 2.87×`（`0.000 V`）・**OpenYield 6T SRAM** で **`16×16` `2.00×`（`6.87 s`, ゲート前比 `2.54×`）・`32×32` `1.59×`（`25.33 s`, `BSIM4LoadRhsMat` gather 並列化で `load 9.80 → 5.90 s`）** を達成しています。

@@ -84,6 +84,11 @@ cd "$BUILD_ROOT/ngspice-${NGSPICE_VER}"
 echo "Applying patches/ngspice-47-cuda-cudss.patch..."
 patch -p1 < "$PATCH_FILE"
 
+if [ -f "$REPO_ROOT/patches/ngspice-47-bsim4-par-stamp.patch" ]; then
+  echo "Applying patches/ngspice-47-bsim4-par-stamp.patch..."
+  patch -p1 < "$REPO_ROOT/patches/ngspice-47-bsim4-par-stamp.patch"
+fi
+
 echo "Installing src/accelerate_klu_hook.h -> src/maths/KLU/cudss_klu_hook.h (build tree only)..."
 cp -f "$REPO_ROOT/src/accelerate_klu_hook.h" src/maths/KLU/cudss_klu_hook.h
 

@@ -64,3 +64,21 @@ Set `NGSPICE_ACCEL_MIN_FILL=0` to disable the gate and force Accelerate.
 - **Stale-LU Right-GMRES `L2-K` (`m=2`, `rtol=1e-8`) on `OpenYield 16x16`**:
   - Linear hit rate was **87.5%** (`13,419 / 15,344`, avg `1.62` solves), but perturbed Newton convergence inflated total iterations `5,127 → 15,346` (`3×`), raising wall time from `8.57 s → 33.02 s`.
   - Confirms the existing `R_est >= 5.5×` auto-gate is well calibrated.
+- **BTF block-parallel `klu_refactor` (infeasible)**:
+  - `OpenYield 32x32` (`moderate` RCR) reports `n=44,534, nz=328,060, nblocks=87, maxblock=44,262, nzoff=95,126, lnz=unz=197,378, sym=1.000`.
+  - **99.4%** of rows belong to a single irreducible block, leaving no parallelism across BTF blocks.
+
+## 5. Parallel Gather-by-Destination `BSIM4LoadRhsMat` (`NGSPICE_B4_PAR_STAMP`)
+
+Profiling `OpenYield 32x32` (`num_threads=8`, unloaded) revealed that sequential stamping inside `BSIM4LoadRhsMat` took **`4.716 s`** (**`46.8%` of `Matrix load`**) — **`1.47×` slower** than all 8,742 parallel `BSIM4LoadOMP` evaluations combined (`3.198 s`).
+
+Implemented a zero-atomic, destination-pointer-sorted gather cache per BSIM4 model (`n_inst >= 128`, `NGSPICE_B4_PAR_STAMP`, default `1`; `0` disables). Matrix and RHS scatters share a single `#pragma omp parallel` region with deterministic summation order and automatic invalidation on matrix/topology change (excluding `CKTrhs`, which swaps pointers each iteration).
+
+### Controlled A/B Results (`OpenYield`, `num_threads=8`)
+
+| Array | `par_stamp=0` (`load`) | **`par_stamp=1` (`load`)** | Total / `load` Speedup | vs Homebrew KLU / Pre-gate | `max_RMS` |
+|---|---:|---:|---:|---:|---:|
+| **`16x16`** | `7.81 s` (`2.64 s`) | **`6.87 s`** (**`1.93 s`**) | **`1.14×` / `1.37×`** | **`2.00×` / `2.54×`** | **`2.25e-11 V`** |
+| **`32x32`** | `29.00 s` (`9.80 s`) | **`25.33 s`** (**`5.90 s`**) | **`1.15×` / `1.66×`** | **`1.59×` / `1.69×`** | **`2.24e-12 V`** |
+
+Non-regression PASS: `CMOS medium` (`64` MOS, `4.16 s`, `latches=0`), `ASAP7 small` (`1.62 s`, `latches=0`).

@@ -1,0 +1,393 @@
+--- a/src/spicelib/devices/bsim4/b4ld.c
++++ b/src/spicelib/devices/bsim4/b4ld.c
+@@ -5642,4 +5642,390 @@
+ #ifdef USE_OMP
++#include <stdlib.h>
++#include <stdint.h>
++
++typedef struct {
++    double *dst;
++    const double *src;
++} B4MatPair;
++
++typedef struct {
++    int node;
++    const double *src;
++} B4RhsPair;
++
++typedef struct {
++    double *dst;
++    uint32_t off;
++    uint32_t cnt;
++} B4MatDst;
++
++typedef struct {
++    int node;
++    uint32_t off;
++    uint32_t cnt;
++} B4RhsDst;
++
++typedef struct {
++    GENmodel *model;
++    CKTcircuit *ckt;
++    void *matrix_ptr;
++    double *rhs_ptr;
++    int n_inst;
++    BSIM4instance *first_inst;
++    double *first_dp_ptr;
++    double *last_dp_ptr;
++    int n_mat_dst;
++    B4MatDst *mat_dst;
++    const double **mat_src;
++    int n_rhs_dst;
++    B4RhsDst *rhs_dst;
++    const double **rhs_src;
++} B4StampCache;
++
++#define B4_MAX_STAMP_CACHE 64
++static B4StampCache g_b4_stamp_cache[B4_MAX_STAMP_CACHE];
++static int g_b4_stamp_cache_cnt = 0;
++
++static int b4_cmp_mat_pair(const void *a, const void *b)
++{
++    uintptr_t pa = (uintptr_t)((const B4MatPair *)a)->dst;
++    uintptr_t pb = (uintptr_t)((const B4MatPair *)b)->dst;
++    if (pa < pb) return -1;
++    if (pa > pb) return 1;
++    uintptr_t sa = (uintptr_t)((const B4MatPair *)a)->src;
++    uintptr_t sb = (uintptr_t)((const B4MatPair *)b)->src;
++    return (sa < sb) ? -1 : (sa > sb ? 1 : 0);
++}
++
++static int b4_cmp_rhs_pair(const void *a, const void *b)
++{
++    int na = ((const B4RhsPair *)a)->node;
++    int nb = ((const B4RhsPair *)b)->node;
++    if (na < nb) return -1;
++    if (na > nb) return 1;
++    uintptr_t sa = (uintptr_t)((const B4RhsPair *)a)->src;
++    uintptr_t sb = (uintptr_t)((const B4RhsPair *)b)->src;
++    return (sa < sb) ? -1 : (sa > sb ? 1 : 0);
++}
++
++static void b4_stamp_cache_free(B4StampCache *c)
++{
++    free(c->mat_dst);
++    free(c->mat_src);
++    free(c->rhs_dst);
++    free(c->rhs_src);
++    memset(c, 0, sizeof(*c));
++}
++
++static int b4_stamp_cache_build(B4StampCache *c, GENmodel *inModel, CKTcircuit *ckt)
++{
++    BSIM4model *model = (BSIM4model *)inModel;
++    BSIM4instance **InstArray = model->BSIM4InstanceArray;
++    int InstCount = model->BSIM4InstCount;
++
++    size_t max_mat = (size_t)InstCount * 64u;
++    size_t max_rhs = (size_t)InstCount * 10u;
++    B4MatPair *mp = (B4MatPair *)malloc(max_mat * sizeof(B4MatPair));
++    B4RhsPair *rp = (B4RhsPair *)malloc(max_rhs * sizeof(B4RhsPair));
++    if (!mp || !rp) {
++        free(mp);
++        free(rp);
++        return 0;
++    }
++
++    size_t nm = 0, nr = 0;
++    #define B4_ADD_MAT(d, s) do { mp[nm].dst = (d); mp[nm].src = &(s); nm++; } while (0)
++    #define B4_ADD_RHS(n, s) do { rp[nr].node = (n); rp[nr].src = &(s); nr++; } while (0)
++
++    for (int idx = 0; idx < InstCount; idx++) {
++        BSIM4instance *here = InstArray[idx];
++        BSIM4model *m = BSIM4modPtr(here);
++
++        B4_ADD_RHS(here->BSIM4dNodePrime, here->BSIM4rhsdPrime);
++        B4_ADD_RHS(here->BSIM4gNodePrime, here->BSIM4rhsgPrime);
++        if (here->BSIM4rgateMod == 2)
++            B4_ADD_RHS(here->BSIM4gNodeExt, here->BSIM4rhsgExt);
++        else if (here->BSIM4rgateMod == 3)
++            B4_ADD_RHS(here->BSIM4gNodeMid, here->BSIM4grhsMid);
++        if (!here->BSIM4rbodyMod) {
++            B4_ADD_RHS(here->BSIM4bNodePrime, here->BSIM4rhsbPrime);
++            B4_ADD_RHS(here->BSIM4sNodePrime, here->BSIM4rhssPrime);
++        } else {
++            B4_ADD_RHS(here->BSIM4dbNode,     here->BSIM4rhsdb);
++            B4_ADD_RHS(here->BSIM4bNodePrime, here->BSIM4rhsbPrime);
++            B4_ADD_RHS(here->BSIM4sbNode,     here->BSIM4rhssb);
++            B4_ADD_RHS(here->BSIM4sNodePrime, here->BSIM4rhssPrime);
++        }
++        if (m->BSIM4rdsMod) {
++            B4_ADD_RHS(here->BSIM4dNode, here->BSIM4rhsd);
++            B4_ADD_RHS(here->BSIM4sNode, here->BSIM4rhss);
++        }
++        if (here->BSIM4trnqsMod)
++            B4_ADD_RHS(here->BSIM4qNode, here->BSIM4rhsq);
++
++        if (here->BSIM4rgateMod == 1) {
++            B4_ADD_MAT(here->BSIM4GEgePtr, here->BSIM4_1);
++            B4_ADD_MAT(here->BSIM4GPgePtr, here->BSIM4_2);
++            B4_ADD_MAT(here->BSIM4GEgpPtr, here->BSIM4_3);
++            B4_ADD_MAT(here->BSIM4GPgpPtr, here->BSIM4_4);
++            B4_ADD_MAT(here->BSIM4GPdpPtr, here->BSIM4_5);
++            B4_ADD_MAT(here->BSIM4GPspPtr, here->BSIM4_6);
++            B4_ADD_MAT(here->BSIM4GPbpPtr, here->BSIM4_7);
++        } else if (here->BSIM4rgateMod == 2) {
++            B4_ADD_MAT(here->BSIM4GEgePtr, here->BSIM4_8);
++            B4_ADD_MAT(here->BSIM4GEgpPtr, here->BSIM4_9);
++            B4_ADD_MAT(here->BSIM4GEdpPtr, here->BSIM4_10);
++            B4_ADD_MAT(here->BSIM4GEspPtr, here->BSIM4_11);
++            B4_ADD_MAT(here->BSIM4GEbpPtr, here->BSIM4_12);
++            B4_ADD_MAT(here->BSIM4GPgePtr, here->BSIM4_13);
++            B4_ADD_MAT(here->BSIM4GPgpPtr, here->BSIM4_14);
++            B4_ADD_MAT(here->BSIM4GPdpPtr, here->BSIM4_15);
++            B4_ADD_MAT(here->BSIM4GPspPtr, here->BSIM4_16);
++            B4_ADD_MAT(here->BSIM4GPbpPtr, here->BSIM4_17);
++        } else if (here->BSIM4rgateMod == 3) {
++            B4_ADD_MAT(here->BSIM4GEgePtr, here->BSIM4_18);
++            B4_ADD_MAT(here->BSIM4GEgmPtr, here->BSIM4_19);
++            B4_ADD_MAT(here->BSIM4GMgePtr, here->BSIM4_20);
++            B4_ADD_MAT(here->BSIM4GMgmPtr, here->BSIM4_21);
++            B4_ADD_MAT(here->BSIM4GMdpPtr, here->BSIM4_22);
++            B4_ADD_MAT(here->BSIM4GMgpPtr, here->BSIM4_23);
++            B4_ADD_MAT(here->BSIM4GMspPtr, here->BSIM4_24);
++            B4_ADD_MAT(here->BSIM4GMbpPtr, here->BSIM4_25);
++            B4_ADD_MAT(here->BSIM4DPgmPtr, here->BSIM4_26);
++            B4_ADD_MAT(here->BSIM4GPgmPtr, here->BSIM4_27);
++            B4_ADD_MAT(here->BSIM4SPgmPtr, here->BSIM4_28);
++            B4_ADD_MAT(here->BSIM4BPgmPtr, here->BSIM4_29);
++            B4_ADD_MAT(here->BSIM4GPgpPtr, here->BSIM4_30);
++            B4_ADD_MAT(here->BSIM4GPdpPtr, here->BSIM4_31);
++            B4_ADD_MAT(here->BSIM4GPspPtr, here->BSIM4_32);
++            B4_ADD_MAT(here->BSIM4GPbpPtr, here->BSIM4_33);
++        } else {
++            B4_ADD_MAT(here->BSIM4GPgpPtr, here->BSIM4_34);
++            B4_ADD_MAT(here->BSIM4GPdpPtr, here->BSIM4_35);
++            B4_ADD_MAT(here->BSIM4GPspPtr, here->BSIM4_36);
++            B4_ADD_MAT(here->BSIM4GPbpPtr, here->BSIM4_37);
++        }
++
++        if (m->BSIM4rdsMod) {
++            B4_ADD_MAT(here->BSIM4DgpPtr, here->BSIM4_38);
++            B4_ADD_MAT(here->BSIM4DspPtr, here->BSIM4_39);
++            B4_ADD_MAT(here->BSIM4DbpPtr, here->BSIM4_40);
++            B4_ADD_MAT(here->BSIM4SdpPtr, here->BSIM4_41);
++            B4_ADD_MAT(here->BSIM4SgpPtr, here->BSIM4_42);
++            B4_ADD_MAT(here->BSIM4SbpPtr, here->BSIM4_43);
++        }
++
++        B4_ADD_MAT(here->BSIM4DPdpPtr, here->BSIM4_44);
++        B4_ADD_MAT(here->BSIM4DPdPtr,  here->BSIM4_45);
++        B4_ADD_MAT(here->BSIM4DPgpPtr, here->BSIM4_46);
++        B4_ADD_MAT(here->BSIM4DPspPtr, here->BSIM4_47);
++        B4_ADD_MAT(here->BSIM4DPbpPtr, here->BSIM4_48);
++        B4_ADD_MAT(here->BSIM4DdpPtr,  here->BSIM4_49);
++        B4_ADD_MAT(here->BSIM4DdPtr,   here->BSIM4_50);
++        B4_ADD_MAT(here->BSIM4SPdpPtr, here->BSIM4_51);
++        B4_ADD_MAT(here->BSIM4SPgpPtr, here->BSIM4_52);
++        B4_ADD_MAT(here->BSIM4SPspPtr, here->BSIM4_53);
++        B4_ADD_MAT(here->BSIM4SPsPtr,  here->BSIM4_54);
++        B4_ADD_MAT(here->BSIM4SPbpPtr, here->BSIM4_55);
++        B4_ADD_MAT(here->BSIM4SspPtr,  here->BSIM4_56);
++        B4_ADD_MAT(here->BSIM4SsPtr,   here->BSIM4_57);
++        B4_ADD_MAT(here->BSIM4BPdpPtr, here->BSIM4_58);
++        B4_ADD_MAT(here->BSIM4BPgpPtr, here->BSIM4_59);
++        B4_ADD_MAT(here->BSIM4BPspPtr, here->BSIM4_60);
++        B4_ADD_MAT(here->BSIM4BPbpPtr, here->BSIM4_61);
++
++        if (here->BSIM4rbodyMod) {
++            B4_ADD_MAT(here->BSIM4DPdbPtr, here->BSIM4_78);
++            B4_ADD_MAT(here->BSIM4SPsbPtr, here->BSIM4_79);
++            B4_ADD_MAT(here->BSIM4DBdpPtr, here->BSIM4_80);
++            B4_ADD_MAT(here->BSIM4DBdbPtr, here->BSIM4_81);
++            B4_ADD_MAT(here->BSIM4DBbpPtr, here->BSIM4_82);
++            B4_ADD_MAT(here->BSIM4DBbPtr,  here->BSIM4_83);
++            B4_ADD_MAT(here->BSIM4BPdbPtr, here->BSIM4_84);
++            B4_ADD_MAT(here->BSIM4BPbPtr,  here->BSIM4_85);
++            B4_ADD_MAT(here->BSIM4BPsbPtr, here->BSIM4_86);
++            B4_ADD_MAT(here->BSIM4SBspPtr, here->BSIM4_88);
++            B4_ADD_MAT(here->BSIM4SBbpPtr, here->BSIM4_89);
++            B4_ADD_MAT(here->BSIM4SBbPtr,  here->BSIM4_90);
++            B4_ADD_MAT(here->BSIM4SBsbPtr, here->BSIM4_91);
++            B4_ADD_MAT(here->BSIM4BdbPtr,  here->BSIM4_92);
++            B4_ADD_MAT(here->BSIM4BbpPtr,  here->BSIM4_93);
++            B4_ADD_MAT(here->BSIM4BsbPtr,  here->BSIM4_94);
++            B4_ADD_MAT(here->BSIM4BbPtr,   here->BSIM4_95);
++        }
++
++        if (here->BSIM4trnqsMod) {
++            B4_ADD_MAT(here->BSIM4QqPtr,  here->BSIM4_96);
++            B4_ADD_MAT(here->BSIM4QgpPtr, here->BSIM4_97);
++            B4_ADD_MAT(here->BSIM4QdpPtr, here->BSIM4_98);
++            B4_ADD_MAT(here->BSIM4QspPtr, here->BSIM4_99);
++            B4_ADD_MAT(here->BSIM4QbpPtr, here->BSIM4_100);
++            B4_ADD_MAT(here->BSIM4DPqPtr, here->BSIM4_101);
++            B4_ADD_MAT(here->BSIM4SPqPtr, here->BSIM4_102);
++            B4_ADD_MAT(here->BSIM4GPqPtr, here->BSIM4_103);
++        }
++    }
++    #undef B4_ADD_MAT
++    #undef B4_ADD_RHS
++
++    qsort(mp, nm, sizeof(B4MatPair), b4_cmp_mat_pair);
++    qsort(rp, nr, sizeof(B4RhsPair), b4_cmp_rhs_pair);
++
++    size_t n_md = 0;
++    for (size_t i = 0; i < nm; ) {
++        double *d = mp[i].dst;
++        size_t j = i + 1;
++        while (j < nm && mp[j].dst == d) j++;
++        n_md++;
++        i = j;
++    }
++    size_t n_rd = 0;
++    for (size_t i = 0; i < nr; ) {
++        int nd = rp[i].node;
++        size_t j = i + 1;
++        while (j < nr && rp[j].node == nd) j++;
++        n_rd++;
++        i = j;
++    }
++
++    b4_stamp_cache_free(c);
++    c->mat_dst = (B4MatDst *)malloc(n_md * sizeof(B4MatDst));
++    c->mat_src = (const double **)malloc(nm * sizeof(const double *));
++    c->rhs_dst = (B4RhsDst *)malloc(n_rd * sizeof(B4RhsDst));
++    c->rhs_src = (const double **)malloc(nr * sizeof(const double *));
++    if (!c->mat_dst || !c->mat_src || !c->rhs_dst || !c->rhs_src) {
++        b4_stamp_cache_free(c);
++        free(mp);
++        free(rp);
++        return 0;
++    }
++
++    size_t di = 0;
++    for (size_t i = 0; i < nm; ) {
++        double *d = mp[i].dst;
++        size_t j = i;
++        while (j < nm && mp[j].dst == d) {
++            c->mat_src[j] = mp[j].src;
++            j++;
++        }
++        c->mat_dst[di].dst = d;
++        c->mat_dst[di].off = (uint32_t)i;
++        c->mat_dst[di].cnt = (uint32_t)(j - i);
++        di++;
++        i = j;
++    }
++    c->n_mat_dst = (int)n_md;
++
++    di = 0;
++    for (size_t i = 0; i < nr; ) {
++        int nd = rp[i].node;
++        size_t j = i;
++        while (j < nr && rp[j].node == nd) {
++            c->rhs_src[j] = rp[j].src;
++            j++;
++        }
++        c->rhs_dst[di].node = nd;
++        c->rhs_dst[di].off = (uint32_t)i;
++        c->rhs_dst[di].cnt = (uint32_t)(j - i);
++        di++;
++        i = j;
++    }
++    c->n_rhs_dst = (int)n_rd;
++
++    c->model = inModel;
++    c->ckt = ckt;
++    c->matrix_ptr = (void *)ckt->CKTmatrix;
++    c->rhs_ptr = ckt->CKTrhs;
++    c->n_inst = InstCount;
++    c->first_inst = InstArray[0];
++    c->first_dp_ptr = InstArray[0]->BSIM4DPdpPtr;
++    c->last_dp_ptr = InstArray[InstCount - 1]->BSIM4DPdpPtr;
++
++    free(mp);
++    free(rp);
++    return 1;
++}
++
++static B4StampCache *b4_stamp_cache_get(GENmodel *inModel, CKTcircuit *ckt)
++{
++    BSIM4model *model = (BSIM4model *)inModel;
++    int InstCount = model->BSIM4InstCount;
++    if (InstCount < 128) return NULL;
++    BSIM4instance **InstArray = model->BSIM4InstanceArray;
++    B4StampCache *slot = NULL;
++    for (int i = 0; i < g_b4_stamp_cache_cnt; i++) {
++        if (g_b4_stamp_cache[i].model == inModel) {
++            slot = &g_b4_stamp_cache[i];
++            break;
++        }
++    }
++    if (!slot) {
++        if (g_b4_stamp_cache_cnt >= B4_MAX_STAMP_CACHE) return NULL;
++        slot = &g_b4_stamp_cache[g_b4_stamp_cache_cnt++];
++    }
++    if (slot->ckt != ckt ||
++        slot->matrix_ptr != (void *)ckt->CKTmatrix ||
++        slot->n_inst != InstCount ||
++        slot->first_inst != InstArray[0] ||
++        slot->first_dp_ptr != InstArray[0]->BSIM4DPdpPtr ||
++        slot->last_dp_ptr != InstArray[InstCount - 1]->BSIM4DPdpPtr) {
++        if (!b4_stamp_cache_build(slot, inModel, ckt))
++            return NULL;
++    }
++    return slot;
++}
++
+ void BSIM4LoadRhsMat(GENmodel *inModel, CKTcircuit *ckt)
+ {
++    static int par_init = 0;
++    static int par_en = 1;
++    if (!par_init) {
++        par_init = 1;
++        const char *v = getenv("NGSPICE_B4_PAR_STAMP");
++        if (v && *v && atoi(v) == 0) par_en = 0;
++    }
++
++    if (par_en) {
++        B4StampCache *c = b4_stamp_cache_get(inModel, ckt);
++        if (c) {
++            const int n_md = c->n_mat_dst;
++            const B4MatDst *md = c->mat_dst;
++            const double **ms = c->mat_src;
++            const int n_rd = c->n_rhs_dst;
++            const B4RhsDst *rd = c->rhs_dst;
++            const double **rs = c->rhs_src;
++            double *rhs = ckt->CKTrhs;
++
++            #pragma omp parallel
++            {
++                #pragma omp for schedule(static) nowait
++                for (int d = 0; d < n_md; d++) {
++                    uint32_t off = md[d].off;
++                    uint32_t cnt = md[d].cnt;
++                    if (cnt == 1u) {
++                        *md[d].dst += *ms[off];
++                    } else {
++                        double acc = *ms[off];
++                        for (uint32_t k = 1u; k < cnt; k++) acc += *ms[off + k];
++                        *md[d].dst += acc;
++                    }
++                }
++                #pragma omp for schedule(static) nowait
++                for (int d = 0; d < n_rd; d++) {
++                    uint32_t off = rd[d].off;
++                    uint32_t cnt = rd[d].cnt;
++                    int nd = rd[d].node;
++                    if (cnt == 1u) {
++                        rhs[nd] += *rs[off];
++                    } else {
++                        double acc = *rs[off];
++                        for (uint32_t k = 1u; k < cnt; k++) acc += *rs[off + k];
++                        rhs[nd] += acc;
++                    }
++                }
++            }
++            return;
++        }
++    }
++
+     int InstCount, idx;

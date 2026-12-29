@@ -86,32 +86,32 @@
   <rect x="762" y="357" width="130" height="22" rx="11" fill="#ddf4ff" stroke="#54aeff" stroke-width="0.6"/>
   <text x="827" y="372" text-anchor="middle" class="badge">290.5× / 357.4×</text>
 
-  <!-- Row 7: OpenYield 16x16 (ultra-sparse 6T SRAM, auto fallback to KLU + OMP 8T) -->
+  <!-- Row 7: OpenYield 16x16 (ultra-sparse 6T SRAM, auto fallback to KLU + OMP 8T + par stamp) -->
   <text x="220" y="422" text-anchor="end" class="label">OpenYield 16×16 (N=17.9k)</text>
   <rect x="232" y="400" width="133.2" height="10" rx="2" fill="#8c959f"/>
   <text x="371.2" y="409" class="val">13.75 s</text>
-  <rect x="232" y="413" width="109.2" height="10" rx="2" fill="#0969da"/>
-  <text x="347.2" y="422" class="val">8.57 s (auto → KLU + OMP 8T)</text>
+  <rect x="232" y="413" width="97.9" height="10" rx="2" fill="#0969da"/>
+  <text x="335.9" y="422" class="val">6.87 s (KLU + par BSIM4 stamp)</text>
   <rect x="232" y="426" width="145.2" height="10" rx="2" fill="#d0d7de"/>
   <text x="383.2" y="435" class="val">17.41 s (pre-gate ACC)</text>
   <rect x="752" y="407" width="140" height="22" rx="11" fill="#fff8c5" stroke="#d4a72c" stroke-width="0.6"/>
-  <text x="822" y="422" text-anchor="middle" style="font: 700 10.5px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #7d4e00;">1.60× (2.03×↑)</text>
+  <text x="822" y="422" text-anchor="middle" style="font: 700 10.5px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #7d4e00;">2.00× (2.54×↑)</text>
 
-  <!-- Row 8: OpenYield 32x32 (ultra-sparse 6T SRAM, auto fallback to KLU + OMP 8T) -->
+  <!-- Row 8: OpenYield 32x32 (ultra-sparse 6T SRAM, auto fallback to KLU + OMP 8T + par stamp) -->
   <rect x="18" y="442" width="884" height="48" rx="4" fill="#f6f8fa" opacity="0.65"/>
   <text x="220" y="470" text-anchor="end" class="label">OpenYield 32×32 (N=49.5k)</text>
   <rect x="232" y="448" width="187.6" height="10" rx="2" fill="#8c959f"/>
   <text x="425.6" y="457" class="val">40.15 s</text>
-  <rect x="232" y="461" width="165.6" height="10" rx="2" fill="#0969da"/>
-  <text x="403.6" y="470" class="val">26.01 s (auto → KLU + OMP 8T)</text>
+  <rect x="232" y="461" width="164.2" height="10" rx="2" fill="#0969da"/>
+  <text x="402.2" y="470" class="val">25.33 s (KLU + par BSIM4 stamp)</text>
   <rect x="232" y="474" width="190.7" height="10" rx="2" fill="#d0d7de"/>
   <text x="428.7" y="483" class="val">42.68 s (pre-gate ACC)</text>
   <rect x="752" y="455" width="140" height="22" rx="11" fill="#fff8c5" stroke="#d4a72c" stroke-width="0.6"/>
-  <text x="822" y="470" text-anchor="middle" style="font: 700 10.5px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #7d4e00;">1.54× (1.64×↑)</text>
+  <text x="822" y="470" text-anchor="middle" style="font: 700 10.5px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #7d4e00;">1.59× (1.69×↑)</text>
 
   <!-- BeGAN PDN single-point .op callout -->
   <rect x="28" y="528" width="864" height="32" rx="6" fill="#f6f8fa" stroke="#d1d9e0" stroke-width="1"/>
   <text x="460" y="548" text-anchor="middle" class="val" style="fill: #1f2328;">BeGAN sky130_jpeg_irreg (N=280.4k, lu=5.45M, .op):  fac 91.1 → 31.7 ms (2.87×, 2 calls) | analysis 0.703 → 0.372 s (1.89×) | ΔV=0</text>
 
-  <text x="28" y="579" class="tick">Apple M5 Max (18-core / 64 GB). ASAP7 xlarge KLU fill-in: 26.47M vs. Accelerate 15.26 s. OpenYield: MIN_FILL=6.0 → KLU + num_threads=8 (bypass=0). ↑ = vs pre-gate.</text>
+  <text x="28" y="579" class="tick">Apple M5 Max (18-core / 64 GB). ASAP7 xlarge KLU fill-in: 26.47M vs. Accelerate 15.26 s. OpenYield: MIN_FILL=6.0 → KLU + NGSPICE_B4_PAR_STAMP=1 (8T). ↑ = vs pre-gate.</text>
 </svg>
